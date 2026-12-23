@@ -51,6 +51,10 @@ main { position: relative; z-index: 1; margin: auto auto auto clamp(20px, 4vw, 6
 .go:active:not(:disabled) { transform: scale(.985); }
 .go:disabled { box-shadow: none; background: rgb(251 243 240 / .13); color: var(--soft); }
 .note p { margin-top: 14px; font-size: 15px; }
+.launch { margin-top: 22px; padding: 0 22px; font-size: 15px; } .launch label { color: var(--white); }
+.launch div { display: flex; gap: 14px; align-items: center; border-bottom: 1px solid var(--line); transition: border-color .2s; } .launch div:focus-within { border-color: var(--hot); }
+.launch input { flex: 1; min-width: 0; min-height: 48px; border: 0; background: none; outline: 0; font-size: 18px; color: var(--white); caret-color: var(--hot); } .launch input::placeholder { color: var(--soft); opacity: .7; }
+.launch button { min-height: 48px; color: var(--white); font-weight: 600; } .launch button:disabled { color: var(--soft); font-weight: 400; } .launch p { margin-top: 10px; }
 dialog { margin: auto; border: 1px solid var(--line); border-radius: 24px; padding: 26px; width: min(380px, calc(100% - 32px)); color: var(--soft); background: #150809; }
 dialog::backdrop { background: rgb(5 1 2 / .74); }
 dialog h2 { font-size: 28px; margin-bottom: 14px; }

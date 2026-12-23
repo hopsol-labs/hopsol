@@ -1,6 +1,7 @@
 import { useWallet } from "@solana/wallet-adapter-react";
 import { FOUND, POOLS } from "../../sdk/pools";
 import { valueOf } from "../../sdk/client";
+import { Launch } from "./Launch";
 import { Money } from "./Money";
 import { TEST } from "./net";
 import { fmt, useVault, useYields } from "./data";
@@ -28,6 +29,7 @@ export function App() {
           <h1>Your SOL, hopping to better yield</h1>
           <p className="lead">Deposit SOL and hold hopSOL. It sits in a strong Solana staking pool and hops to a better one only when the extra yield clearly beats the cost of moving.</p>
           <Money v={v} />
+          {(TEST || v.live.state === "unlaunched") && <Launch />}
         </main>
       </section>
 

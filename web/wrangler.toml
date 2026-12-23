@@ -1,3 +1,8 @@
 name = "hopsol"
 pages_build_output_dir = "dist"
 compatibility_date = "2025-06-01"
+
+# People who asked to be told at launch
+[[kv_namespaces]]
+binding = "LAUNCH"
+id = "7fe5609bb04a4605a3f86041dfbe492b"

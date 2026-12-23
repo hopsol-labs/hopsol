@@ -12,7 +12,13 @@ function dots() { // 1,864 pools, 28 of them lit
   for (let i = 0; i < 1864; i++) { const x = (i % cols) * 10 + 5, y = Math.floor(i / cols) * 10 + 5; s += lit.has(i) ? `<circle cx="${x}" cy="${y}" r="8" fill="#ff2a1c" opacity=".35"/><circle cx="${x}" cy="${y}" r="4.2" fill="#ffd9c8"/>` : `<circle cx="${x}" cy="${y}" r="1.8" fill="#8e6b67" opacity=".8"/>`; }
   return `<svg viewBox="0 0 ${cols * 10} ${Math.ceil(1864 / cols) * 10}" style="width:100%;display:block">${s}</svg>`;
 }
+// One card per pool. Yield over 30 days, SOL in the pool, share of rewards holders keep, cost to swap 1,000 SOL in and out. Read from Solana, DefiLlama and Jupiter on 23 December 2026.
+const PASSED: Record<string, [number | null, number, number, number]> = {"lanternSOL": [5.64, 23293, 95, 0.18], "picoSOL": [5.24, 12230, 97.5, 0.16], "strongSOL": [5.07, 27543, 97.5, 0.16], "jagSOL": [4.73, 775984, 95, 0.11], "definSOL": [null, 322432, 92.5, 0.16], "rkuSOL": [null, 179346, 97.5, 0.17], "BulkSOL": [null, 25638, 97.5, 0.16]};
+const passed = (s: string, [apy, sol, keep, trip]: (typeof PASSED)[string]): Card => ({ W, H, lens: { ...S.hero(0.7), oy: 0.25, fov: 38 }, shade: "linear-gradient(transparent 26%, #050203f5 50%)",
+  html: stack("bottom", `<img src="/pools/${s}.png" style="width:calc(var(--u)*13);height:calc(var(--u)*13);border-radius:50%;object-fit:cover;display:block">`, t(9.8, `${s} passed`), rows(...((apy ? [["Average yearly yield, last 30 days", `${apy.toFixed(2)}%`]] : []) as [string, string][]), ["Staked in the pool", `${sol.toLocaleString("en-US")} SOL`], ["Rewards that go to holders", `${keep}%`], ["Cost to swap 1,000 SOL in and out", `${trip.toFixed(2)}%`]))
+    + foot("We checked 1,864 Solana stake pools and 28 passed. December 2026. Not an endorsement.") });
 export const CARDS: Record<string, Card> = {
+  ...Object.fromEntries(Object.entries(PASSED).map(([s, f]) => [`pool-${s}`, passed(s, f)])),
   // Rootbit and Pinocchio
   "rootbit-1-hook": { W, H, lens: { ...S.eye(0.35), oy: 0.17 }, shade: low, html: stack("bottom", t(10, "Rootbit did our maths with 4x less work. We stayed on Pinocchio.")) + foot() },
   "rootbit-2-numbers": { W, H, lens: S.low(0.4), shade: "linear-gradient(#050203d8, #050203b4)", html: stack("top", t(9.6, "Same deposit maths, two languages"), p(3.5, "Compute units per run, on average. Less is better. Both gave the same answer on all 5,003 inputs."), wire(380 / 1529, "Rootbit", "380"), wire(1, "Pinocchio", "1,529"), rows(["Rootbit, file size", "2,496 bytes"], ["Pinocchio, file size", "9,216 bytes"])) + foot("Rootbit 3.5.0 and Pinocchio 0.9.3, built for speed, not tuned by hand. One small piece of maths, no token transfers.") },
