@@ -179,13 +179,15 @@ export class World {
   }
 
   // ---- what the page can ask for ----
-  sizes(apy: number[]) { const lo = Math.min(...apy.filter(Boolean)), hi = Math.max(...apy); this.goalSize = apy.map((a) => BIG * (0.6 + 0.36 * clamp((a - lo) / (hi - lo || 1), 0, 1))); }
+  sizes(apy: number[]) { const lo = Math.min(...apy.filter(Boolean)), hi = Math.max(...apy); this.goalSize = apy.map((a) => (this.small ? 0.68 : 1) * BIG * (0.6 + 0.36 * clamp((a - lo) / (hi - lo || 1), 0, 1))); }
   sit(i: number, leap: boolean) { if (i === this.seat) return; if (leap) { this.from = this.seat; this.leap = 0; } this.seat = i; }
   /** 0 to 1: the last push, through the grasshopper's gaze and into the app. */
   dive = 0;
   get warp() { return this.u.uWarp.value; }
   hover(i: number) { this.over = i; }
   look(x: number, y: number) { this.mouse.set(x, y, 0); this.fluid.point(x + 0.5, 0.5 - y); }
+  /** The same for a finger, which is mostly here to scroll: the glass follows it, the camera only leans sideways. */
+  touch(x: number, y: number, down: boolean) { this.mouse.set(x * 0.5, 0, 0); if (down) this.fluid.press(x + 0.5, 0.5 - y); else this.fluid.point(x + 0.5, 0.5 - y); }
   resize(w: number, h: number) { this.w = w; this.h = h; this.narrow = w <= 800; this.build(); }
   private build() {
     const { w, h } = this, dpr = Math.min(devicePixelRatio, this.quality > 1 ? 1.5 : 1);

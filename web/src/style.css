@@ -4,7 +4,7 @@
   --display: "Marcellus", Georgia, serif; color-scheme: dark;
 }
 * { box-sizing: border-box; margin: 0; }
-html { scroll-behavior: smooth; background: var(--night); }
+html { scroll-behavior: smooth; background: var(--night); overscroll-behavior-x: none; }
 body { position: relative; font: 400 17px/1.55 "Figtree Variable", system-ui, sans-serif; color: var(--soft); -webkit-font-smoothing: antialiased; }
 #scene { position: absolute; inset: 0 0 auto; width: 100%; height: 100vh; height: 100lvh; opacity: 0; transition: opacity 1.2s; }
 #scene.on { opacity: 1; }

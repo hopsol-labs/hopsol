@@ -8,7 +8,7 @@ const proxy = { "/rpc-devnet": to(keys.RPC_UPSTREAM_DEVNET || "https://api.devne
 export default defineConfig({
   plugins: [react(), {
     // The same loading screen on both pages, inside the HTML so it shows before anything else has arrived.
-    name: "loading", transformIndexHtml: (html) => html.replace("<body>", `<body>\n${readFileSync("loading.html", "utf8").replace("/icon.svg", `data:image/svg+xml;base64,${readFileSync("public/icon.svg", "base64")}`)}`),
+    name: "loading", transformIndexHtml: (html) => html.replace("<body>", `<body>\n${readFileSync("loading.html", "utf8")}`),
   }, {
     // `/app` without the slash should open the app in local runs too; static hosts do this on their own.
     name: "app-path",

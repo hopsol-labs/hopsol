@@ -3,7 +3,7 @@
 @import "./cursor.css";
 :root { --green: #070304; --ink: #140507; --lime: #fbf3f0; --lilac: #e2d3d1; --pastel: #fbf3f0; --display: "Marcellus", Georgia, serif; --pad: clamp(20px, 4vw, 60px); color-scheme: dark; }
 * { box-sizing: border-box; margin: 0; }
-html { background: var(--green); }
+html { background: var(--green); overscroll-behavior-x: none; }
 body { font: 400 18px/1.55 "Figtree Variable", system-ui, sans-serif; color: var(--lilac); -webkit-font-smoothing: antialiased; }
 .name { font-family: var(--display); font-weight: 400; color: var(--lime); }
 h1, h2 { font-weight: 300; color: var(--lime); text-wrap: balance; }
@@ -38,11 +38,19 @@ section:last-child { height: 200vh; height: 200svh; }
 #verdict { color: var(--lime); min-height: 3.1em; }
 dl { margin-top: 26px; }
 dl div { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; padding: 10px 0; border-bottom: 1px solid rgb(225 222 237 / .3); }
-dd { margin: 0; font: 300 38px/1.1 "Figtree Variable", system-ui, sans-serif; letter-spacing: -.03em; color: var(--lime); }
+dt small { display: block; font-size: 14.5px; opacity: .72; font-variant-numeric: tabular-nums; }
+.slim { display: none; }
+.put { line-height: 1.9; } .put label { cursor: pointer; }
+#put { font: 500 20px/1.2 "Figtree Variable", system-ui, sans-serif; font-variant-numeric: tabular-nums; min-height: 44px; min-width: 64px; max-width: 160px; padding: 4px 10px; margin: 0 2px; text-align: center; color: var(--lime); background: rgb(255 226 220 / .08); border: 1px solid rgb(255 150 125 / .55); border-radius: 12px; }
+#put:hover { background: rgb(255 226 220 / .14); }
+dd { margin: 0; white-space: nowrap; font: 300 38px/1.1 "Figtree Variable", system-ui, sans-serif; letter-spacing: -.03em; color: var(--lime); }
 .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 26px; }
-#drops button { position: absolute; left: 0; top: 0; min-width: 74px; min-height: 52px; border: 0; background: none; color: var(--lilac); font: 500 15px/1.25 "Figtree Variable", system-ui, sans-serif; cursor: pointer; text-align: center; font-variant-numeric: tabular-nums; }
+#drops button { position: absolute; left: 0; top: 0; padding: calc(var(--coin, 0px) + 5px) 0 0; min-width: max(44px, var(--coin, 0px)); border: 0; background: none; color: var(--lilac); font: 500 15px/1.25 "Figtree Variable", system-ui, sans-serif; cursor: pointer; text-align: center; font-variant-numeric: tabular-nums; }
 #drops b { display: block; font: 400 20px/1.2 "Figtree Variable", system-ui, sans-serif; letter-spacing: -.02em; color: var(--lime); }
-#drops button:hover, #drops button[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+/* Beside the coins, only the one the grasshopper is on shows its name and yield (and the one a keyboard has reached). */
+@media (min-width: 801px) { html:not(.still) #drops button:not([aria-pressed="true"], :focus-visible) { font-size: 0; line-height: 0; } html:not(.still) #drops button:not([aria-pressed="true"], :focus-visible) b { display: none; }
+  html:not(.still) #drops span { display: block; translate: var(--aside, 0) 0; } /* clear of the grasshopper, who sits on the left */
+  #pools .copy { pointer-events: none; } } /* on narrow windows the text lies over the first coins */
 
 /* Words arrive as a wave: each letter sharpens a moment after the one before it. */
 .live .w { display: inline-block; }
@@ -55,6 +63,7 @@ dd { margin: 0; font: 300 38px/1.1 "Figtree Variable", system-ui, sans-serif; le
 @media (max-width: 1000px) { nav { display: none; } }
 @media (max-width: 800px) {
   body { font-size: 17px; }
+  .wide { display: none; } .slim { display: inline; } dt small { display: inline; margin-left: 9px; } #proof dl { margin-top: 10px; }
   .stick { align-items: flex-end; flex-wrap: wrap; align-content: flex-end; padding: 90px 20px max(28px, env(safe-area-inset-bottom)); }
   .stick::before { content: ""; position: absolute; inset: 38% 0 0; background: linear-gradient(transparent, var(--dusk, rgb(8 2 4 / .84)) 42%); opacity: var(--shade, 1); }
   #rule, #leave { --dusk: rgb(4 7 5 / .84); }
@@ -92,5 +101,6 @@ dd { margin: 0; font: 300 38px/1.1 "Figtree Variable", system-ui, sans-serif; le
   body { font-size: 14px; line-height: 1.4; } header { padding-top: 10px; padding-bottom: 6px; } header .pill { min-height: 40px; font-size: 14px; padding: 0 16px; }
   .stick { padding-top: 58px; padding-bottom: 10px; } h1, h2 { font-size: 27px; } .copy p { margin-top: 7px; } .copy .fine { font-size: 12.5px; } #verdict { min-height: 0; }
   dl { margin-top: 8px; } dl div { padding: 3px 0; } dd { font-size: 21px; } .pill.big { min-height: 42px; padding: 0 20px; font-size: 15px; } #pools .copy { width: 33vw; }
-  #drops button { min-width: 44px; min-height: 44px; font-size: 0; } #drops b { font-size: 12px; }
+  .wide { display: none; } .slim { display: inline; } dt small { display: inline; margin-left: 8px; font-size: 12.5px; } #put { min-height: 36px; font-size: 16px; } .put { line-height: 1.5; }
+  #drops button { min-height: 44px; font-size: 12px; } #drops b { font-size: 14px; }
 }

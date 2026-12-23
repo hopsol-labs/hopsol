@@ -1,7 +1,7 @@
 import { FOUND, POOLS } from "../../../sdk/pools";
 import { decide } from "../../../keeper/strategy";
 import { THREAD, freshYields, savedYields, type Yields } from "../yields";
-import { cursor } from "./cursor";
+import { cursor, stir } from "./cursor";
 import { sound } from "./sound";
 import type { World } from "./world";
 
@@ -33,12 +33,20 @@ function choose(symbol: string, byHand = false) {
   world?.sit(THREAD.findIndex((p) => p.symbol === symbol), byHand);
 }
 function show() {
-  buttons.forEach((b, i) => { b.innerHTML = `<b>${pct(THREAD[i]!.symbol)}</b>${THREAD[i]!.symbol}`; });
+  buttons.forEach((b, i) => { const s = THREAD[i]!.symbol; b.innerHTML = `<span><b>${pct(s)}</b>${s}</span>`; b.setAttribute("aria-label", `${s}, ${pct(s)}`); });
   $("#asof").textContent = new Date(yields.asOf).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
   world?.sizes(THREAD.map((p) => yields.apy[p.symbol] ?? 0));
   choose(at || top());
 }
-$("#count").textContent = `Solana has ${FOUND.total.toLocaleString("en-US")} staking pools. ${POOLS.length} pass our checks, and these ${THREAD.length} have enough history to judge.`;
+$("#count").innerHTML = `<span class="wide">Solana has ${FOUND.total.toLocaleString("en-US")} staking pools. ${POOLS.length} pass our checks, and these ${THREAD.length} have enough history to judge.</span><span class="slim">${POOLS.length} of ${FOUND.total.toLocaleString("en-US")} Solana pools pass our checks.</span>`;
+/** What an amount would have earned in the replay: keeper/backtest.ts, 21 March to 22 December 2026. */
+const DAYS = 277, put = $<HTMLInputElement>("#put");
+const earn = () => {
+  put.value = put.value.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1"); put.style.width = `${Math.max(3, put.value.length) + 1.6}ch`;
+  const sum = Number(put.value) || 0, n = sum >= 10000 ? 0 : sum >= 10 || !sum ? 2 : 4; // the same decimals on every row
+  document.querySelectorAll<HTMLElement>("dd[data-apy]").forEach((d) => { const v = sum * ((1 + Number(d.dataset.apy) / 100) ** (DAYS / 365) - 1); d.textContent = `+${v.toLocaleString("en-US", { minimumFractionDigits: n, maximumFractionDigits: n })} SOL`; });
+};
+put.oninput = earn; put.onfocus = () => put.select(); earn();
 show();
 freshYields(yields).then((n) => { if (n) { yields = n; show(); } });
 
@@ -96,7 +104,7 @@ async function start() {
   measure(); show();
   const fit = () => { measure(); if (innerWidth <= 800) buttons.forEach((b) => (b.style.paddingTop = b.style.paddingBottom = "")); w.resize(innerWidth, innerHeight); };
   addEventListener("resize", fit); fit();
-  addEventListener("pointermove", (e) => w.look(e.clientX / innerWidth - 0.5, e.clientY / innerHeight - 0.5), { passive: true });
+  stir(w, (y) => y / innerHeight);
   let p = place(scrollY), last = performance.now(), dive = 0; const dark = $("#dark"), track = $(".track i");
   let before = p, drawn = 0; const frame = (now: number) => {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -108,9 +116,8 @@ async function start() {
     if (onward(far)) setTimeout(() => { scrollTo(0, end.top); location.href = "/app/"; }, 520);
     if (before < 4.7 && p >= 4.7) sound.land(); before = p; sound.frame(dt, w.warp, Math.min(5, Math.round(p)));
     paint(p); follow(dt); w.render(p, dt); if (++drawn === 3) window.hopReady();
-    if (innerWidth > 800 && Math.abs(p - 1) < 0.2) w.spots().forEach((s, i) => { // every other label sits above its coin, so neighbours never collide
-      const up = i % 2 === 1, b = buttons[i]!.style; b.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, ${up ? "-49px" : "0"})`;
-      b.paddingTop = up ? "0" : `${(s.drop + 5).toFixed(1)}px`; b.paddingBottom = up ? `${s.drop.toFixed(1)}px` : "0";
+    if (innerWidth > 800 && Math.abs(p - 1) < 0.2) w.spots().forEach((s, i) => { // each button covers its coin; the label hangs below
+      const b = buttons[i]!.style; b.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, 0)`; b.setProperty("--coin", `${s.drop.toFixed(1)}px`); b.setProperty("--aside", `${Math.min(s.drop * 0.8 + 6, innerWidth - s.x - 54).toFixed(1)}px`);
     });
     requestAnimationFrame(frame); // browsers pause this by themselves in hidden tabs
   };

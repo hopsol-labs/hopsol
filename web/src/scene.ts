@@ -1,4 +1,4 @@
-import { cursor } from "./site/cursor";
+import { cursor, stir } from "./site/cursor";
 import { sound } from "./site/sound";
 /** The same living scene as the site's opening, behind the deposit form. It rests while the form is off screen. */
 async function start() {
@@ -12,7 +12,7 @@ async function start() {
     const { World } = await import("./site/world"), w = new World(canvas);
     const fit = () => w.resize(canvas.clientWidth, canvas.clientHeight); fit();
     let width = innerWidth; addEventListener("resize", () => { if (innerWidth !== width || innerWidth > 800) { width = innerWidth; fit(); } }); // phone address bars resize the page while scrolling
-    addEventListener("pointermove", (e) => w.look(e.clientX / innerWidth - 0.5, (e.clientY + scrollY) / canvas.clientHeight - 0.5), { passive: true });
+    stir(w, (y) => (y + scrollY) / canvas.clientHeight);
     let seen = true, drawn = 0; new IntersectionObserver(([e]) => { seen = e!.isIntersecting; }).observe(canvas);
     paint = (dt) => { if (seen) w.render(0, dt); if (++drawn === 3) window.hopReady(); }; canvas.classList.add("on");
   } catch (e) { console.warn("3D is not available, showing a picture.", e); root.classList.add("still"); window.hopReady(); }
