@@ -83,3 +83,7 @@ The program is on devnet with two real test stake pools (`sdk/devnet.json`). Jup
     RPC_URL=... ADMIN_KEY=... bun scripts/devnet-try.ts                                # deposit and withdraw with a throwaway wallet
 
 The older v0 format is refused by devnet, and Solana CLI 3.0.13 cannot read the v3 one, which is why `scripts/deploy.ts` exists.
+
+## Licence
+
+[MIT](LICENSE). The pool logos in `web/public/pools` belong to their projects.
