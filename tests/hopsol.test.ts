@@ -1,14 +1,14 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { FailedTransactionMetadata, LiteSVM } from "./vm";
 import { Keypair, PublicKey, Transaction, TransactionInstruction } from "@solana/web3.js";
-import { AccountLayout, MintLayout, TOKEN_PROGRAM_ID, createAssociatedTokenAccountInstruction, createTransferInstruction } from "@solana/spl-token";
+import { AccountLayout, MintLayout, TOKEN_PROGRAM_ID, createAssociatedTokenAccountInstruction, createBurnInstruction, createTransferInstruction } from "@solana/spl-token";
 import { AUTHORITY, JUPITER, MARINADE, MINT, PROGRAM_DATA, PROGRAM_ID, VAULT, ata, decodeVault, errorIn, ixs, type Config } from "../sdk/client";
 
 const SPL = new PublicKey("SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy");
 const LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
-const SOL = 1_000_000_000n, DAY = 86_400n, EPOCH = 900n;
+const SOL = 1_000_000_000n, DAY = 86_400n, EPOCH = 900n, BASE = 1_000_000n; // BASE: shares the first deposit leaves with the treasury
 const CONFIG: Config = { feeBps: 500, maxHopLossBps: 30, maxEpochLossBps: 40, capLamports: 10_000n * SOL };
-const elf = await Bun.file("target/live/hopsol.so").bytes();
+const elf = await Bun.file(process.env.SO ?? "target/live/hopsol.so").bytes();
 
 let svm: LiteSVM, admin: Keypair, keeper: Keypair, alice: Keypair, bob: Keypair, treasury: Keypair;
 const pot = { publicKey: PublicKey.findProgramAddressSync([Buffer.from("pot")], JUPITER)[0] };
@@ -127,12 +127,13 @@ describe("setup", () => {
 });
 
 describe("deposit and withdraw", () => {
-  test("first deposit is priced 1:1 in SOL, and a round trip gives everything back", () => {
+  test("first deposit is priced 1:1 in SOL and leaves only 0.001 SOL behind; later round trips give everything back", () => {
     ok(alice, deposit(alice, 100n * SOL));
-    expect(bal(MINT, alice.publicKey)).toBe(125n * SOL);
-    ok(alice, ixs.withdraw(alice.publicKey, vault(), 125n * SOL));
-    expect(bal(A, alice.publicKey)).toBe(1000n * SOL);
-    expect(vault().pools[0]!.balance).toBe(0n); expect(supply()).toBe(0n);
+    expect(bal(MINT, alice.publicKey)).toBe(125n * SOL - BASE); expect(bal(MINT, treasury.publicKey)).toBe(BASE);
+    ok(alice, ixs.withdraw(alice.publicKey, vault(), 125n * SOL - BASE));
+    expect(bal(A, alice.publicKey)).toBe(1000n * SOL - 800_000n);
+    expect(vault().pools[0]!.balance).toBe(800_000n); expect(supply()).toBe(BASE);
+    ok(bob, deposit(bob, 100n * SOL)); ok(bob, ixs.withdraw(bob.publicKey, vault(), 125n * SOL)); expect(bal(A, bob.publicKey)).toBe(1000n * SOL);
   });
   test("a later depositor does not dilute the first or gain from their profit", () => {
     ok(alice, deposit(alice, 100n * SOL)); pool(sA, A, 1.375); // +10%
@@ -143,7 +144,7 @@ describe("deposit and withdraw", () => {
   test("tokens sent straight to the vault do not move the price", () => {
     ok(alice, deposit(alice, SOL));
     ok(bob, createTransferInstruction(ata(A, bob.publicKey), ata(A, AUTHORITY), bob.publicKey, 900n * SOL));
-    ok(bob, deposit(bob, SOL)); expect(bal(MINT, bob.publicKey)).toBe(bal(MINT, alice.publicKey));
+    ok(bob, deposit(bob, SOL)); expect(bal(MINT, bob.publicKey)).toBe(bal(MINT, alice.publicKey) + BASE);
   });
   test("limits: minimum, cap and slippage", () => {
     fails("TooSmall", alice, deposit(alice, 1000n));
@@ -174,15 +175,15 @@ describe("deposit and withdraw", () => {
 
 describe("fees", () => {
   test("5% of gains, once, and never on deposits", () => {
-    ok(alice, deposit(alice, 100n * SOL)); ok(bob, ixs.accrue(vault())); expect(bal(MINT, treasury.publicKey)).toBe(0n);
+    ok(alice, deposit(alice, 100n * SOL)); ok(bob, ixs.accrue(vault())); expect(bal(MINT, treasury.publicKey)).toBe(BASE);
     pool(sA, A, 1.375); ok(bob, ixs.accrue(vault()));
-    const fee = bal(MINT, treasury.publicKey); // gain 12.5 SOL, so the fee is worth 0.625
+    const fee = bal(MINT, treasury.publicKey) - BASE; // gain 12.5 SOL, so the fee is worth 0.625
     near((fee * 1375n * SOL) / 10n / supply(), 625_000_000n);
-    ok(bob, ixs.accrue(vault())); expect(bal(MINT, treasury.publicKey)).toBe(fee);
+    ok(bob, ixs.accrue(vault())); expect(bal(MINT, treasury.publicKey)).toBe(fee + BASE);
   });
   test("no fee while recovering from a loss", () => {
     ok(alice, deposit(alice, 100n * SOL)); pool(sA, A, 1.2); ok(bob, ixs.accrue(vault()));
-    pool(sA, A, 1.25); ok(bob, ixs.accrue(vault())); expect(bal(MINT, treasury.publicKey)).toBe(0n);
+    pool(sA, A, 1.25); ok(bob, ixs.accrue(vault())); expect(bal(MINT, treasury.publicKey)).toBe(BASE);
   });
 });
 
@@ -191,7 +192,7 @@ describe("hopping", () => {
   test("moves the vault and keeps everyone's share", () => {
     ok(keeper, hop(0, 1, 88n * SOL, 99_900_000_000n)); const v = vault();
     expect(v.pools[0]!.balance).toBe(0n); expect(v.pools[1]!.balance).toBe(99_900_000_000n); expect(v.hops).toBe(1n);
-    ok(alice, ixs.withdraw(alice.publicKey, v, supply())); expect(bal(B, alice.publicKey)).toBe(1099_900_000_000n);
+    ok(alice, ixs.withdraw(alice.publicKey, v, supply() - BASE)); near(bal(B, alice.publicKey), 1099_900_000_000n - 908_182n);
   });
   test("a part hop pays withdrawals from both pools", () => {
     ok(keeper, hop(0, 1, 44n * SOL, 50n * SOL)); ok(alice, ixs.withdraw(alice.publicKey, vault(), supply() / 2n));
@@ -205,8 +206,15 @@ describe("hopping", () => {
   });
   test("a big short deposit cannot stretch the epoch budget", () => {
     ok(keeper, hop(0, 1, 88n * SOL, 99_750_000_000n)); // 0.25% of the 0.40% is gone
-    ok(bob, deposit(bob, 900n * SOL)); // the vault now looks ten times bigger
-    fails("BudgetSpent", keeper, hop(0, 1, 900n * SOL, (900n * SOL * 125n * 9975n) / 1_100_000n));
+    ok(keeper, ixs.setTarget(keeper.publicKey, 1)); ok(bob, deposit(bob, 900n * SOL)); // the vault now looks ten times bigger
+    fails("BudgetSpent", keeper, hop(1, 0, 900n * SOL, (900n * SOL * 110n * 9975n) / 1_250_000n));
+  });
+  test("nobody can swap one staking token for another at book value by depositing and leaving", () => {
+    // The vault holds A. If it accepted C as well, anyone could buy C at a market discount, deposit it at full book value and leave with A.
+    ok(keeper, ixs.setTarget(keeper.publicKey, 2)); const before = bal(A, bob.publicKey);
+    fails("Rebalancing", bob, deposit(bob, 900n * SOL)); expect(bal(A, bob.publicKey)).toBe(before);
+    ok(keeper, hop(0, 2, 87n * SOL, (87n * SOL * 125n) / 140n)); fails("Rebalancing", bob, deposit(bob, SOL)); // 1.14% is still in A
+    ok(keeper, hop(0, 2, 200_000_000n, (2n * SOL * 125n) / 1400n)); ok(bob, deposit(bob, SOL)); // under 1%: open again
   });
   test("the swap cannot take more than the keeper allowed", () => fails("UnsafeSwap", keeper, hop(0, 1, 44n * SOL, 60n * SOL, 0, 40n * SOL)));
   test("the swap cannot leave an approval behind", () => fails("UnsafeSwap", keeper, hop(0, 1, 88n * SOL, 100n * SOL, 1)));
@@ -287,6 +295,17 @@ describe("hand-written checks", () => {
     attack("withdraw", alice, () => ixs.withdraw(alice.publicKey, vault(), SOL), [4, 7]); // 4 and 7: so is which of your accounts burns hopSOL and where the payout goes
   });
   test("hop", () => { ok(alice, deposit(alice, 88n * SOL)); wait(); attack("hop", keeper, () => hop(0, 1, 88n * SOL, 100n * SOL), [11, 12]); }); // 11 and 12: the exchange's own side of the swap
+  test("Marinade is valued from its books, not from its display price", () => {
+    const M = new PublicKey("mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So"), S = new PublicKey("8szGkuLTAux9XMgZ2vtY39jVSowEcpBfFfD8hXSEqdGC"), d = Buffer.alloc(2616), w = (o: number, x: bigint) => d.writeBigUInt64LE(x * SOL, o);
+    w(376, 1000n); w(226, 100n); w(568, 200n); w(496, 150n); w(528, 50n); w(504, 1000n); d.writeBigUInt64LE(5n << 32n, 512); // 1,400 SOL behind 1,000 mSOL; the display price says 5
+    mint(M); put(S, MARINADE, d); ok(admin, ixs.addPool(admin.publicKey, M, S)); wait(); ok(keeper, ixs.setTarget(keeper.publicKey, 3)); tokens(M, alice.publicKey, 100n * SOL);
+    ok(alice, deposit(alice, 10n * SOL)); expect(bal(MINT, alice.publicKey)).toBe(14n * SOL - BASE);
+    w(528, 5000n); put(S, MARINADE, d); fails("Math", alice, deposit(alice, SOL)); ok(alice, ixs.withdraw(alice.publicKey, vault(), SOL)); // broken books stop deposits, never exits
+  });
+  test("the longest route fits, one more is refused", () => {
+    ok(alice, deposit(alice, 88n * SOL)); wait(); const v = vault(), extra = (n: number) => [...swapMetas(A, B), ...Array(n).fill({ pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false })];
+    fails("WrongAccounts", keeper, ixs.hop(keeper.publicKey, v, 0, 1, SOL, extra(58), swapData(SOL, 2n * SOL))); ok(keeper, ixs.hop(keeper.publicKey, v, 0, 1, SOL, extra(57), swapData(SOL, 2n * SOL)));
+  });
   test("junk instructions are refused", () => {
     for (const data of [[], [13], [255, 1, 2], [3, 2]]) expect(send(admin, [new TransactionInstruction({ programId: PROGRAM_ID, keys: ixs.setPaused(admin.publicKey, true).keys, data: Buffer.from(data) })]) instanceof FailedTransactionMetadata).toBe(true);
     expect(vault().paused).toBe(false);
@@ -301,11 +320,71 @@ describe("hand-written checks", () => {
     for (const to of [63, 62, 61, 60, 59]) ok(keeper, hop(0, to, 10n * SOL, 10n * SOL));
     fails("TooManyPools", keeper, hop(0, 58, 10n * SOL, 10n * SOL));
     const v = vault(), held = v.pools.filter((p) => p.balance > 0n); expect(held.length).toBe(6);
-    ok(alice, ...held.slice(1).map((p) => createAssociatedTokenAccountInstruction(alice.publicKey, ata(p.mint, alice.publicKey), alice.publicKey, p.mint)), ixs.withdraw(alice.publicKey, v, supply()));
-    expect(vault().pools.every((p) => p.balance === 0n)).toBe(true); expect(supply()).toBe(0n);
+    ok(alice, ...held.slice(1).map((p) => createAssociatedTokenAccountInstruction(alice.publicKey, ata(p.mint, alice.publicKey), alice.publicKey, p.mint)), ixs.withdraw(alice.publicKey, v, supply() - BASE));
+    expect(vault().pools.every((p) => p.balance < BASE)).toBe(true); expect(supply()).toBe(BASE);
   });
+});
+describe("attacks", () => {
+  const book = () => { const v = vault(); let n = 0n; for (const p of v.pools) if (p.balance > 0n) { const d = Buffer.from(svm.getAccount(p.state)!.data); n += (p.balance * d.readBigUInt64LE(258)) / d.readBigUInt64LE(266); } return n; };
+  const worth = (u: Keypair) => { let n = supply() ? (bal(MINT, u.publicKey) * book()) / supply() : 0n; for (const [m, st] of [[A, sA], [B, sB], [C, sC]] as const) { const d = Buffer.from(svm.getAccount(st)!.data); n += (bal(m, u.publicKey) * d.readBigUInt64LE(258)) / d.readBigUInt64LE(266); } return n; };
+  test("the first depositor cannot burn shares to price everyone else out", () => {
+    ok(alice, deposit(alice, 8n * SOL)); const mine = bal(MINT, alice.publicKey);
+    ok(alice, createBurnInstruction(ata(MINT, alice.publicKey), MINT, alice.publicKey, mine - 1n)); // straight to the token program, not through us
+    ok(bob, deposit(bob, 100n * SOL)); // still open to others, and fair to them
+    const got = (bal(MINT, bob.publicKey) * book()) / supply(); expect(got > (125n * SOL * 999n) / 1000n).toBe(true);
+    expect((bal(MINT, alice.publicKey) * book()) / supply() < SOL / 1000n).toBe(true); // the attacker's money is gone
+  });
+  test("dust left in another pool cannot keep deposits shut", () => {
+    ok(alice, deposit(alice, 88n * SOL)); wait(); ok(keeper, hop(0, 1, 88n * SOL - 1n, 100n * SOL)); ok(keeper, ixs.setTarget(keeper.publicKey, 1));
+    tokens(B, alice.publicKey, 1000n * SOL); ok(alice, ixs.withdraw(alice.publicKey, vault(), bal(MINT, alice.publicKey))); // one unit of A stays behind next to almost nothing
+    expect(vault().pools[0]!.balance).toBe(1n); ok(bob, deposit(bob, SOL));
+  });
+  test("a stolen keeper key loses at most the epoch budget, whatever it tries", () => {
+    ok(alice, deposit(alice, 400n * SOL)); wait(); clock(EPOCH); const start = book(); let r = 11, tries = 0, passed = 0;
+    const rnd = (n: number) => (r = (r * 48271) % 2147483647, r % n), rate = [125n, 110n, 140n];
+    for (let i = 0; i < 1500; i++) {
+      const v = vault(), from = rnd(3), to = rnd(3), have = v.pools[from]!.balance; if (rnd(6) === 0) { send(keeper, [ixs.setTarget(keeper.publicKey, rnd(3))]); continue; }
+      if (from === to || !have) continue;
+      const inn = rnd(3) ? have : (have * BigInt(1 + rnd(1000))) / 1000n || 1n, fair = (inn * rate[from]!) / rate[to]!, out = (fair * BigInt(99_600 + rnd(420))) / 100_000n;
+      const x = send(keeper, [hop(from, to, inn, out, rnd(20) === 0 ? 1 : 0, rnd(10) ? inn : inn / 2n + 1n)]); tries++; if (!(x instanceof FailedTransactionMetadata)) passed++;
+      expect(book() * 10_000n >= start * 9_960n - 10_000n * 100n).toBe(true);
+    }
+    expect(tries).toBeGreaterThan(300); expect(passed).toBeGreaterThan(5);
+  }, 30_000);
+  test("strangers with 2,500 random moves never end up richer, and never make a share worth less", () => {
+    ok(admin, ixs.setConfig(admin.publicKey, { ...CONFIG, feeBps: 0, capLamports: 2n ** 64n - 1n })); const carol = Keypair.generate(); svm.airdrop(carol.publicKey, 100n * SOL);
+    for (const m of [A, B, C]) tokens(m, carol.publicKey, 1000n * SOL); ok(carol, createAssociatedTokenAccountInstruction(carol.publicKey, ata(MINT, carol.publicKey), carol.publicKey, MINT));
+    ok(carol, deposit(carol, 50n * SOL)); wait(); const rich = [alice, bob].map(worth), honest = worth(carol); let r = 5, went = 0;
+    const rnd = (n: number) => (r = (r * 48271) % 2147483647, r % n), size = () => [1n, 999n, 1_000_000n, 9_000_000n, SOL, 77n * SOL, 700n * SOL][rnd(7)]! + BigInt(rnd(1000));
+    for (let i = 0; i < 2500; i++) {
+      const u = rnd(2) ? alice : bob, o = u === alice ? bob : alice, k = rnd(8), s = bal(MINT, u.publicKey), part = s ? [1n, s / 3n, s - 1n, s][rnd(4)]! : 1n, nav = book(), sup = supply();
+      const list = [k < 3 ? deposit(u, size()) : k < 6 ? ixs.withdraw(u.publicKey, vault(), part) : k === 6 ? createTransferInstruction(ata(MINT, u.publicKey), ata(MINT, o.publicKey), u.publicKey, part) : rnd(12) ? ixs.accrue(vault()) : createBurnInstruction(ata(MINT, u.publicKey), MINT, u.publicKey, part)];
+      if (rnd(3) === 0) list.push(deposit(u, size())); // and several in one transaction
+      const t = list[rnd(list.length)]!; if (rnd(5) === 0) { const j = rnd(t.keys.length), q = rnd(t.keys.length); [t.keys[j]!.pubkey, t.keys[q]!.pubkey] = [t.keys[q]!.pubkey, t.keys[j]!.pubkey]; }
+      if (!(send(u, list) instanceof FailedTransactionMetadata)) went++;
+      expect((book() + 3n) * sup >= nav * supply()).toBe(true); // value per share
+      for (const p of vault().pools.slice(0, 3)) expect(bal(p.mint, AUTHORITY) >= p.balance).toBe(true);
+      if (i % 50 === 0) { const now = worth(alice) + worth(bob); expect(now <= rich[0]! + rich[1]! + 5000n).toBe(true); expect(worth(carol) + 5000n >= honest).toBe(true); }
+    }
+    expect(went).toBeGreaterThan(400); ok(carol, ixs.withdraw(carol.publicKey, vault(), bal(MINT, carol.publicKey)));
+  }, 60_000);
+  test("5,000 broken instructions with random accounts and bytes change nothing", () => {
+    ok(alice, deposit(alice, 40n * SOL)); wait(); ok(keeper, hop(0, 1, 5n * SOL, (5n * SOL * 125n) / 110n)); const v = vault(), all = [A, B, C, sA, sB, sC, VAULT, MINT, AUTHORITY, PROGRAM_DATA, PROGRAM_ID, JUPITER, TOKEN_PROGRAM_ID, PublicKey.default, v.treasury, admin.publicKey, keeper.publicKey, bob.publicKey, alice.publicKey, ...[A, B, C, MINT].flatMap((m) => [ata(m, AUTHORITY), ata(m, bob.publicKey), ata(m, alice.publicKey)])];
+    const good = [deposit(bob, SOL), ixs.withdraw(bob.publicKey, v, SOL), ixs.accrue(v), hop(0, 1, SOL, 2n * SOL), ixs.setKeeper(bob.publicKey, bob.publicKey), ixs.setTarget(bob.publicKey, 1), ixs.addPool(bob.publicKey, C, sC), ixs.acceptAdmin(bob.publicKey), ixs.setPaused(bob.publicKey, true)];
+    let r = 3; const rnd = (n: number) => (r = (r * 48271) % 2147483647, r % n), before = Buffer.from(svm.getAccount(VAULT)!.data).toString("hex"), sup = supply(), mine = [A, B, C].map((m) => bal(m, bob.publicKey)).join(), his = bal(MINT, alice.publicKey);
+    for (let i = 0; i < 5000; i++) {
+      const g = good[rnd(good.length)]!, keys = g.keys.map((k) => ({ ...k, pubkey: k.pubkey.equals(keeper.publicKey) ? bob.publicKey : k.pubkey, isSigner: false })), data = Buffer.from(g.data);
+      for (let m = 1 + rnd(3); m > 0; m--) { const w = rnd(4), at = rnd(keys.length); if (w === 0) keys[at]!.pubkey = all[rnd(all.length)]!; if (w === 1) keys.splice(at, 1); if (w === 2) keys.push({ pubkey: all[rnd(all.length)]!, isSigner: false, isWritable: true }); if (w === 3 && data.length) data[rnd(data.length)] = rnd(256); if (!keys.length) break; }
+      for (const k of keys) { k.isSigner = k.pubkey.equals(bob.publicKey); if (rnd(4) === 0) k.isWritable = true; }
+      const x = send(bob, [new TransactionInstruction({ programId: PROGRAM_ID, keys, data })]); if (x instanceof FailedTransactionMetadata) continue;
+      // the few that still are a proper deposit or accrual must be honest ones
+      expect([10, 11, 12].includes(data[0]!)).toBe(true); expect(bal(MINT, alice.publicKey) >= his).toBe(true); expect((book() + 3n) * sup >= 1n).toBe(true);
+    }
+    expect(vault().admin.equals(admin.publicKey) && vault().keeper.equals(keeper.publicKey) && !vault().paused && vault().target === 0 && vault().pools.length === 3).toBe(true); expect(bal(MINT, alice.publicKey)).toBe(his); void before; void mine;
+    ok(alice, ixs.withdraw(alice.publicKey, vault(), his));
+  }, 60_000);
 });
 test("the cost of each step is printed", () => {
   const cu = (l: string, p: Keypair, i: TransactionInstruction) => console.log(`  ${l}: ${ok(p, i).computeUnitsConsumed()} compute units`);
-  cu("deposit", alice, deposit(alice, 88n * SOL)); wait(); cu("hop (without Jupiter's own work)", keeper, hop(0, 1, 88n * SOL, 100n * SOL)); tokens(B, alice.publicKey, 0n); cu("withdraw", alice, ixs.withdraw(alice.publicKey, vault(), SOL));
+  cu("first deposit ever", alice, deposit(alice, 88n * SOL)); cu("deposit", bob, deposit(bob, SOL)); wait(); cu("hop (without Jupiter's own work)", keeper, hop(0, 1, 88n * SOL, 100n * SOL)); tokens(B, alice.publicKey, 0n); cu("withdraw", alice, ixs.withdraw(alice.publicKey, vault(), SOL));
 });

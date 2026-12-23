@@ -1,30 +1,52 @@
-# hopSOL
+<p align="center"><img src="web/public/og.jpg" alt="The hopSOL grasshopper on a glowing red thread in space" width="100%"></p>
 
-Deposit SOL, hold hopSOL. It sits in a strong Solana staking pool and hops to a better one only when the extra yield clearly beats the cost.
+<h1 align="center">hopSOL</h1>
+<p align="center">Your SOL, hopping to better yield.<br><a href="https://hopsol.pages.dev">Website</a> · <a href="https://x.com/hopSOL_">X</a> · <a href="programs/hopsol">Program</a> · <a href="SECURITY.md">Security</a></p>
 
-**Not audited and not launched. Don't use it with money you can't lose.**
+Solana has many staking pools, and the best paying one keeps changing. hopSOL is one token that sits in a strong pool and hops to a better one only when the extra yield clearly beats the cost of moving.
 
-| Folder | What it is |
-|---|---|
-| `programs/hopsol` | The Solana program, written with Pinocchio |
-| `programs/mock-swap` | Fake Jupiter for tests. Never deploy it |
-| `sdk` | Shared code: reading the vault, building transactions |
-| `keeper` | The hopping rule, its backtest and the bot |
-| `web` | The website: a 3D scroll story at `/` (`src/site`) and the deposit app at `/app` |
-| `scripts` | Launch commands and local rehearsals |
-| `archive/anchor` | The first version, written with Anchor. Kept for reference, not used |
-| `brand/final` | Logo |
+> **Status:** running on devnet, not on mainnet yet. It has not had an outside audit, so please don't use it with real money.
+
+## How it works
+
+1. **Deposit.** Your SOL becomes the staking token the vault holds today, and you get hopSOL for its value.
+2. **Hop.** A bot compares 30-day average yields. It moves only when 90 days of extra yield is worth at least 1.5 times the cost.
+3. **Leave.** Burn hopSOL for your exact share of the vault, whenever you like.
 
 ## What the program guarantees
 
-- Values come from each staking pool's own account. There is no price oracle.
-- The bot can only swap between listed pools, through Jupiter. After a swap, the program measures what really moved and undoes it if it lost too much.
-- Hard limits: a hop can lose at most 0.5%, all hops in an epoch at most 0.5% of the vault, and the fee is at most 10% of gains.
-- New pools wait 24 hours before they can hold funds. Tokens that anyone can freeze are refused.
-- At most 6 pools hold funds at once, so a full withdrawal always fits in one or two transactions.
-- Withdrawals need no price, bot or market, and cannot be paused.
+- **No price oracle.** Values come from each staking pool's own account.
+- **The bot cannot take the money.** It can only swap between listed pools, through Jupiter. After each swap the program measures what really moved and undoes it if too much was lost.
+- **Hard limits.** One hop can lose at most 0.5%, all hops in an epoch at most 0.5% of the vault, and the fee is at most 10% of gains. Nobody can raise these without upgrading the program.
+- **No free trades.** Deposits close while the vault is between two pools, so nobody can swap one staking token for another at the holders' expense.
+- **No surprises.** A new pool waits 24 hours before it can hold funds. Tokens that anyone can freeze are refused.
+- **You can always leave.** Withdrawals need no price, bot or market, and cannot be paused.
 
-What you still trust: whoever holds the upgrade key can replace the program. The admin can change settings inside the limits. The listed staking pools must be honest and sound.
+**What you still trust:** whoever holds the upgrade key can replace the program. The admin can change settings inside the limits. The listed staking pools must be honest and sound.
+
+## By the numbers
+
+| | |
+|---|---|
+| Program size | 40,680 bytes, down from 455,920 in the first Anchor version |
+| Deposit | about 5,900 compute units |
+| Withdraw | 3,700 from one pool, 5,200 from two |
+| Hop | about 22,500, plus Jupiter's own work |
+| Tests | 54, including random attacks: thousands of hostile moves, broken instructions and a stolen bot key |
+
+## What is where
+
+| Folder | What it is |
+|---|---|
+| [`programs/hopsol`](programs/hopsol) | The Solana program: Rust and [Pinocchio](https://github.com/anza-xyz/pinocchio) |
+| [`sdk`](sdk) | Reads the vault and builds transactions (TypeScript) |
+| [`keeper`](keeper) | The hopping rule, its backtest and the bot |
+| [`web`](web) | The 3D website and the deposit app |
+| [`tests`](tests) | Program tests on the real Solana VM, in memory |
+| [`experiments/rootbit`](experiments/rootbit) | The same ideas tried in Rootbit |
+| `scripts` | Build, launch and local rehearsals |
+| `programs/mock-swap` | Fake Jupiter for tests. Never deploy it |
+| `archive/anchor` | The first version, for reference only |
 
 ## Commands
 
@@ -43,12 +65,12 @@ Full rehearsal on a local copy of mainnet (needs surfpool 1.11 or newer, older o
 ## Launch
 
 1. Get the program audited.
-2. Deploy with `.keys/program.json` as the program address. Back that file up; it is not in git.
+2. Deploy with your program key. Keep keys in `.keys/`, which git ignores, and back them up.
 3. `bun scripts/admin.ts init <keeper> <treasury>`, then `add-pools`. Commands only rehearse until you add `--live`.
-4. Move the admin and upgrade keys to a multisig (`propose-admin`).
-5. Turn the bot on. It is already installed on the server as `hopsol-keeper` (files in `keeper/server`), runs every six hours, and until launch only records pool rates; pools without public yields need 30 days of that. `init` needs its address as the keeper. Then add `--live` to `ExecStart`, put a private RPC address in `/etc/hopsol-keeper/env`, and send it a little SOL for fees.
-   New version: `bun build keeper/run.ts --target=node --format=esm --outfile keeper.mjs`, copied to `/opt/hopsol-keeper/`. Log: `journalctl -u hopsol-keeper`.
-6. Site: `cd web && bunx vite build && wrangler pages deploy --project-name hopsol`. The RPC address is the `RPC_UPSTREAM` secret on Cloudflare, used by `web/functions/rpc.ts`, so visitors never see the key.
+4. Make the first deposit yourself. It leaves 0.001 SOL of shares with the treasury; never withdraw them.
+5. Move the admin and upgrade keys to a multisig (`propose-admin`).
+6. Turn the bot on (files in `keeper/server`): give it a private RPC address, a little SOL for fees and `--live`. Start its recording 30 days early, for pools without public yields.
+7. Site: `cd web && bunx vite build && wrangler pages deploy --project-name hopsol`. The RPC address is the `RPC_UPSTREAM` secret on Cloudflare, used by `web/functions/rpc.ts`, so visitors never see the key.
 
 It starts with no deposit cap and no fee. `admin.ts cap <SOL>` can set a cap later, `cap none` removes it.
 
@@ -61,12 +83,3 @@ The program is on devnet with two real test stake pools (`sdk/devnet.json`). Jup
     RPC_URL=... ADMIN_KEY=... bun scripts/devnet-try.ts                                # deposit and withdraw with a throwaway wallet
 
 The older v0 format is refused by devnet, and Solana CLI 3.0.13 cannot read the v3 one, which is why `scripts/deploy.ts` exists.
-
-## Posts and videos
-
-`web/studio` films the site's 3D scene for social posts: `films.ts` holds the videos, `cards.ts` the images, `score.ts` the music. With the dev server on port 5199:
-
-    cd web/studio && node shoot.mjs ~/hopsol-posts/videos trailer-wide     # one film at a time, they need memory
-    cd web/studio && node shoot.mjs ~/hopsol-posts/images cards
-
-It needs `puppeteer-core`; set `PUPPETEER_FROM` to a file in a folder that has it. The `app` film also needs a recorded deposit in `.app/`, which is not in the repo.

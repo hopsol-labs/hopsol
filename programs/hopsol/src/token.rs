@@ -1,6 +1,6 @@
 //! The few calls hopSOL makes to the System, Token and Associated Token programs.
 //! Program addresses are fixed here, so a caller cannot swap in a fake one.
-use crate::{ensure, Res};
+use crate::{ensure, Res, AUTHORITY};
 use pinocchio::{
     cpi::{invoke, invoke_signed, Signer},
     instruction::{InstructionAccount, InstructionView},
@@ -22,11 +22,6 @@ pub fn same(a: &Address, b: &Address) -> bool {
 pub fn owned(a: &AccountView, by: &Address) -> bool {
     a.owned_by(by)
 }
-fn key(d: &[u8]) -> Address {
-    let mut k = [0; 32];
-    k.copy_from_slice(&d[..32]);
-    Address::new_from_array(k)
-}
 fn number(d: &[u8]) -> u64 {
     let mut n = [0; 8];
     n.copy_from_slice(&d[..8]);
@@ -34,11 +29,9 @@ fn number(d: &[u8]) -> u64 {
 }
 
 pub struct Tokens {
-    pub mint: Address,
-    pub owner: Address,
     pub amount: u64,
-    /// Somebody else may spend from it or close it.
-    pub shared: bool,
+    /// Belongs to the vault, and nobody else may spend from it or close it.
+    pub safe: bool,
 }
 pub fn is_tokens(a: &AccountView) -> bool {
     owned(a, &TOKEN) && a.data_len() == TOKEN_LEN
@@ -48,10 +41,8 @@ pub fn read_tokens(a: &AccountView) -> Res<Tokens> {
     let d = a.try_borrow()?;
     ensure!(d[108] == 1, WrongAccounts); // set up and not frozen
     Ok(Tokens {
-        mint: key(&d[0..]),
-        owner: key(&d[32..]),
         amount: number(&d[64..]),
-        shared: d[72..76] != [0; 4] || d[129..133] != [0; 4],
+        safe: d[32..64] == AUTHORITY.as_array()[..] && d[72..76] == [0; 4] && d[129..133] == [0; 4],
     })
 }
 

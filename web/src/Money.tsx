@@ -14,6 +14,7 @@ function explain(e: unknown): string {
   if (/reject|declined|denied/i.test(t)) return "You cancelled it in your wallet. Nothing was sent.";
   if (/StalePool/.test(t)) return "A new Solana epoch just began and the staking pools are still updating. Try again in a few minutes.";
   if (/CapReached/.test(t)) return "The vault is full for now. Try a smaller amount.";
+  if (/Rebalancing/.test(t)) return "The vault is moving between pools. Deposits open again when it has finished. You can still withdraw.";
   if (/Paused/.test(t)) return "Deposits are paused. You can still withdraw.";
   if (/Slippage|0x1771|WrongAccounts/.test(t)) return "The price or the pool changed while you were confirming. Nothing moved. Try again.";
   if (/TooSmall/.test(t)) return "That amount is too small.";

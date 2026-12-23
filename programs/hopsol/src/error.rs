@@ -29,6 +29,8 @@ pub enum HopError {
     /// The swap touched something it must not touch
     UnsafeSwap,
     BadInstruction,
+    /// The vault is between pools. Deposits open again once it holds little else than the target
+    Rebalancing,
 }
 impl From<HopError> for ProgramError {
     fn from(e: HopError) -> Self {

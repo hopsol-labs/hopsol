@@ -30,3 +30,16 @@ export function decide(current: string, apys: Record<string, number | null>, cos
   const hop = gainBps > costBps * rule.safety;
   return { to, gainBps, costBps, hop, why: hop ? "gain clearly beats the cost" : "gain does not cover the cost" };
 }
+
+/** Where the vault is: in one pool, empty, or between pools with deposits closed. */
+export type Place = number | "empty" | "split";
+/**
+ * What this pass should work towards. `reopen`: deposits point at a pool the vault is not in, so point them back first.
+ * A move that is half done goes on to the same place, whatever the yields say today: `target` remembers it on chain.
+ */
+export function heading(place: Place, target: number, targetUsable: boolean, top: number | null): { reopen: number | null; to: number | null; finishing: boolean } {
+  if (place === "split") return { reopen: null, to: targetUsable ? target : top, finishing: true };
+  return { reopen: place !== "empty" && place !== target ? place : null, to: top, finishing: false };
+}
+/** Whether a loss (in lamports) still fits in this epoch's budget. The same sum as the program does. */
+export const fitsBudget = (loss: bigint, nav: bigint, used: bigint, maxBps: number) => nav > 0n && used + (loss * 1_000_000_000n) / nav + (loss > 0n ? 1n : 0n) <= BigInt(maxBps) * 100_000n;

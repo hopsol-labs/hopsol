@@ -32,7 +32,7 @@ export type Rate = { lamports: bigint; tokens: bigint; epoch: bigint | null };
 /** Same names, same order as programs/hopsol/src/error.rs. The program answers 6000 + position. */
 export const ERRORS = [
   "Math", "BadPoolState", "StalePool", "Unauthorized", "Paused", "BadConfig", "TooManyPools", "DuplicatePool", "NoSuchPool", "PoolNotReady",
-  "WrongAccounts", "TooSmall", "Slippage", "CapReached", "HopTooExpensive", "BudgetSpent", "UnsafeSwap", "BadInstruction",
+  "WrongAccounts", "TooSmall", "Slippage", "CapReached", "HopTooExpensive", "BudgetSpent", "UnsafeSwap", "BadInstruction", "Rebalancing",
 ];
 /** The name of the hopSOL error in a transaction's logs, or null when something else failed. */
 export function errorIn(logs: string[] | null | undefined): string | null {
@@ -62,7 +62,7 @@ export function decodeVault(data: Uint8Array): Vault {
 /** Same reading of the pool's books as programs/hopsol/src/pools.rs. */
 export function decodeRate(owner: PublicKey, data: Uint8Array): Rate {
   const d = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  if (owner.equals(MARINADE)) return { lamports: d.getBigUint64(512, true), tokens: 1n << 32n, epoch: null };
+  if (owner.equals(MARINADE)) { const u = (o: number) => d.getBigUint64(o, true); return { lamports: u(376) + u(226) + u(568) + u(496) - u(528), tokens: u(504), epoch: null }; }
   return { lamports: d.getBigUint64(258, true), tokens: d.getBigUint64(266, true), epoch: d.getBigUint64(274, true) };
 }
 export const valueOf = (r: Rate, amount: bigint) => (amount * r.lamports) / r.tokens;
@@ -88,6 +88,9 @@ const cfg = (c: Config): Part[] => [[16, c.feeBps], [16, c.maxHopLossBps], [16, 
 /** Pool state accounts the program wants to see: every held pool, plus `also`, in list order. */
 export const navAccounts = (v: Vault, also?: number) =>
   v.pools.filter((p, i) => p.balance > 0n || i === also).map((p) => key(p.state));
+
+/** The program takes deposits only while pool `i` is at least 99% of the vault, give or take 0.001 SOL, so nobody can trade between pools at book value. */
+export const settledIn = (s: Pick<Snapshot, "vault" | "rates" | "nav">, i: number) => (s.nav - valueOf(s.rates[i]!, s.vault.pools[i]!.balance)) * 100n <= (s.nav > 100_000_000n ? s.nav : 100_000_000n);
 
 export const ixs = {
   initialize: (admin: PublicKey, keeper: PublicKey, treasuryOwner: PublicKey, config: Config) =>
@@ -144,10 +147,9 @@ export async function loadVault(c: Connection): Promise<Snapshot | null> {
   if (!va || !ma) return null;
   const vault = decodeVault(va.data);
   const [states, info] = await Promise.all([c.getMultipleAccountsInfo(vault.pools.map((p) => p.state)), c.getEpochInfo()]);
-  const rates = states.map((s, i) => {
-    if (!s) throw new Error(`Pool account ${vault.pools[i]!.state.toBase58()} is missing`);
-    return decodeRate(s.owner, s.data);
-  });
+  // A broken pool counts as worthless and out of date. It must not stop anyone from reading the vault and leaving.
+  const none: Rate = { lamports: 0n, tokens: 1n, epoch: 0n };
+  const rates = states.map((s) => { try { const r = s && decodeRate(s.owner, s.data); return r && r.tokens > 0n ? r : none; } catch { return none; } });
   const nav = vault.pools.reduce((n, p, i) => n + valueOf(rates[i]!, p.balance), 0n);
   const supply = new DataView(ma.data.buffer, ma.data.byteOffset).getBigUint64(36, true);
   return { vault, rates, supply, nav, epoch: BigInt(info.epoch) };

@@ -11,7 +11,6 @@ pub const MARINADE_STATE: Address = Address::from_str_const("8szGkuLTAux9XMgZ2vt
 pub const MSOL_MINT: Address = Address::from_str_const("mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So");
 
 const STAKE_POOL_LEN: usize = 282;
-const MSOL_PRICE_OFFSET: usize = 512;
 
 /// `lamports / tokens`, kept as a fraction so nothing is rounded early.
 #[derive(Clone, Copy)]
@@ -21,12 +20,13 @@ pub struct Rate {
 }
 impl Rate {
     pub fn value(&self, amount: u64) -> Res<u64> {
-        mul_div(amount as u128, self.lamports as u128, self.tokens as u128).and_then(to_u64)
+        to_u64(mul_div(amount, self.lamports, self.tokens)?)
     }
 }
 
-pub fn mul_div(a: u128, b: u128, c: u128) -> Res<u128> {
-    a.checked_mul(b).and_then(|x| x.checked_div(c)).ok_or(HopError::Math.into())
+/// `a * b / c`, rounded down. Two u64s always fit in a u128 when multiplied.
+pub fn mul_div(a: u64, b: u64, c: u64) -> Res<u128> {
+    (a as u128 * b as u128).checked_div(c as u128).ok_or(HopError::Math.into())
 }
 pub fn to_u64(v: u128) -> Res<u64> {
     u64::try_from(v).map_err(|_| HopError::Math.into())
@@ -50,7 +50,10 @@ pub fn read_rate(state: &AccountView, mint: &Address, epoch: Option<u64>) -> Res
     let d = state.try_borrow()?;
     let rate = if owned(state, &MARINADE) {
         ensure!(same(state.address(), &MARINADE_STATE) && same(mint, &MSOL_MINT), BadPoolState);
-        Rate { lamports: u64_at(&d, MSOL_PRICE_OFFSET)?, tokens: 1 << 32 }
+        // Marinade's own sum: active stake + cooling down (two kinds) + reserve - tickets waiting to be paid.
+        // Its `msol_price` field is only meant for display.
+        let have = add(add(u64_at(&d, 376)?, u64_at(&d, 226)?)?, add(u64_at(&d, 568)?, u64_at(&d, 496)?)?)?;
+        Rate { lamports: sub(have, u64_at(&d, 528)?)?, tokens: u64_at(&d, 504)? }
     } else {
         ensure!(
             owned(state, &SPL_STAKE_POOL) || owned(state, &SANCTUM_SPL) || owned(state, &SANCTUM_SPL_MULTI),
@@ -64,7 +67,7 @@ pub fn read_rate(state: &AccountView, mint: &Address, epoch: Option<u64>) -> Res
     };
     // A staking token starts at 1 SOL and only grows. Anything outside this range is broken data.
     ensure!(rate.tokens > 0, BadPoolState);
-    let milli = (rate.lamports as u128 * 1000) / rate.tokens as u128;
-    ensure!((900..10_000).contains(&milli), BadPoolState);
+    let (value, one) = (rate.lamports as u128 * 1000, rate.tokens as u128);
+    ensure!(value >= one * 900 && value < one * 10_000, BadPoolState);
     Ok(rate)
 }

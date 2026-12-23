@@ -7,7 +7,7 @@ pub const MAX_POOLS: usize = 64;
 /// How many pools may hold funds at once. Keeps every withdrawal small enough for one transaction,
 /// so nobody can trap funds by spreading them thin.
 pub const MAX_HELD: usize = 6;
-pub const PRICE_SCALE: u128 = 1_000_000_000_000;
+pub const PRICE_SCALE: u64 = 1_000_000_000_000;
 pub const BPS: u64 = 10_000;
 /// `epoch_loss` is counted in parts of this.
 pub const PARTS: u64 = 1_000_000_000;
@@ -21,6 +21,10 @@ pub const POOL_DELAY_SECS: i64 = 24 * 60 * 60;
 pub const MIN_DEPOSIT_LAMPORTS: u64 = 1_000_000; // 0.001 SOL
 pub const MIN_SHARES: u64 = 1_000;
 pub const MIN_FIRST_DEPOSIT_LAMPORTS: u64 = 10_000_000; // 0.01 SOL
+/// The first deposit leaves this many shares (0.001 SOL) with the treasury. Anyone can burn hopSOL directly at the
+/// token program; without a base of shares that isn't theirs, a first depositor could burn all but one of their own
+/// and make each share cost so much that nobody else can meet MIN_SHARES.
+pub const BASE_SHARES: u64 = 1_000_000;
 
 // Every field is a plain number or bytes, so any bit pattern is valid, and there is no hidden padding.
 #[derive(Clone, Copy)]
@@ -109,14 +113,15 @@ impl Vault {
     /// Counts `amount` more tokens as the vault's own.
     pub fn credit(&mut self, i: u8, amount: u64) -> Res<()> {
         let p = self.pool(i)?;
+        let new = p.balance == 0;
         p.balance = add(p.balance, amount)?;
-        ensure!(self.listed().iter().filter(|p| p.balance > 0).count() <= MAX_HELD, TooManyPools);
+        ensure!(!new || self.listed().iter().filter(|p| p.balance > 0).count() <= MAX_HELD, TooManyPools);
         Ok(())
     }
 
-    /// Total SOL value of everything the vault holds, plus the rates of pools `from` and `to`.
+    /// Total SOL value of everything the vault holds, plus the rates of pools `from` and `to` and what the vault holds in each.
     /// `accounts` must be exactly the state accounts of every held pool and of `to`, in list order.
-    pub fn value(&self, accounts: &[AccountView], epoch: u64, from: Option<u8>, to: Option<u8>) -> Res<(u64, [Option<Rate>; 2])> {
+    pub fn value(&self, accounts: &[AccountView], epoch: u64, from: Option<u8>, to: Option<u8>) -> Res<(u64, [Option<(Rate, u64)>; 2])> {
         let (mut nav, mut wanted, mut it) = (0u64, [None; 2], accounts.iter());
         for (i, p) in self.listed().iter().enumerate() {
             let i = Some(i as u8);
@@ -126,12 +131,13 @@ impl Vault {
             let a = it.next().ok_or(HopError::WrongAccounts)?;
             ensure!(same(a.address(), &p.state), WrongAccounts);
             let r = read_rate(a, &p.mint, Some(epoch))?;
-            nav = add(nav, r.value(p.balance)?)?;
+            let held = r.value(p.balance)?;
+            nav = add(nav, held)?;
             if from == i {
-                wanted[0] = Some(r);
+                wanted[0] = Some((r, held));
             }
             if to == i {
-                wanted[1] = Some(r);
+                wanted[1] = Some((r, held));
             }
         }
         ensure!(it.next().is_none(), WrongAccounts);
@@ -147,10 +153,9 @@ impl Vault {
         if now <= mark {
             return Ok(0);
         }
-        let gain = mul_div(now - mark, supply as u128, PRICE_SCALE)?;
-        let fee = mul_div(gain, self.fee_bps as u128, BPS as u128)?;
-        let rest = (nav as u128).checked_sub(fee).ok_or(HopError::Math)?;
-        let shares = to_u64(mul_div(fee, supply as u128, rest)?)?;
+        let gain = (now - mark).checked_mul(supply as u128).ok_or(HopError::Math)? / PRICE_SCALE as u128;
+        let fee = to_u64(mul_div(to_u64(gain)?, self.fee_bps as u64, BPS)?)?;
+        let shares = to_u64(mul_div(fee, supply, sub(nav, fee)?)?)?;
         if shares == 0 && self.fee_bps > 0 {
             return Ok(0); // too small to charge yet; let it build up
         }
@@ -159,5 +164,5 @@ impl Vault {
     }
 }
 fn price(nav: u64, supply: u64) -> Res<u128> {
-    mul_div(nav as u128, PRICE_SCALE, supply as u128)
+    mul_div(nav, PRICE_SCALE, supply)
 }

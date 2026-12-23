@@ -161,7 +161,7 @@ fn initialize(a: &mut [AccountView], mut d: Args) -> Res<()> {
     v.admin = *admin.address();
     v.keeper = keeper;
     v.treasury = *treasury.address();
-    v.high_water = PRICE_SCALE.to_le_bytes();
+    v.high_water = (PRICE_SCALE as u128).to_le_bytes();
     v.configure(config)
 }
 
@@ -221,8 +221,7 @@ fn add_pool(a: &mut [AccountView], d: Args) -> Res<()> {
     ensure!(n < MAX_POOLS, TooManyPools);
 
     open_tokens(admin, tokens, authority, lst, system, token)?;
-    let t = read_tokens(tokens)?;
-    ensure!(same(&t.owner, &AUTHORITY) && same(&t.mint, lst.address()) && !t.shared, WrongAccounts);
+    ensure!(read_tokens(tokens)?.safe && tokens.try_borrow()?[..32] == lst.address().as_array()[..], WrongAccounts);
 
     let now = Clock::get()?.unix_timestamp;
     let active_at = if n == 0 && read_mint(mint)?.supply == 0 { now } else { later(now)? };
@@ -264,7 +263,7 @@ fn hop(a: &mut [AccountView], d: &mut Args) -> Res<()> {
     ensure!(max_in > 0 && max_in <= pin.balance, TooSmall);
     ensure!(n <= rest.len(), WrongAccounts);
     let (states, route) = rest.split_at(n);
-    let (nav, [Some(rate_in), Some(rate_out)]) = v.value(states, clock.epoch, Some(from), Some(to))? else {
+    let (nav, [Some((rate_in, _)), Some((rate_out, _))]) = v.value(states, clock.epoch, Some(from), Some(to))? else {
         return Err(HopError::NoSuchPool.into());
     };
 
@@ -279,9 +278,7 @@ fn hop(a: &mut [AccountView], d: &mut Args) -> Res<()> {
 
     // Trust nothing the swap says. Look at what actually moved.
     let (in_after, out_after) = (read_tokens(from_tokens)?, read_tokens(to_tokens)?);
-    for t in [&in_after, &out_after] {
-        ensure!(same(&t.owner, &AUTHORITY) && !t.shared, UnsafeSwap);
-    }
+    ensure!(in_after.safe && out_after.safe, UnsafeSwap);
     let spent = in_before.amount.checked_sub(in_after.amount).ok_or(HopError::UnsafeSwap)?;
     let got = out_after.amount.checked_sub(out_before.amount).ok_or(HopError::UnsafeSwap)?;
     ensure!(spent > 0 && spent <= max_in, UnsafeSwap);
@@ -296,7 +293,7 @@ fn hop(a: &mut [AccountView], d: &mut Args) -> Res<()> {
     }
     // Each loss counts as a share of the vault at that moment, rounded up. Counting plain SOL would let
     // someone with the keeper key stretch the limit by making the vault look big with a short deposit.
-    let part = mul_div(loss as u128, PARTS as u128, nav as u128)? + (loss > 0) as u128;
+    let part = mul_div(loss, PARTS, nav)? + (loss > 0) as u128;
     v.epoch_loss = add(v.epoch_loss, to_u64(part)?)?;
     ensure!(v.epoch_loss <= v.max_epoch_loss_bps as u64 * (PARTS / BPS), BudgetSpent);
 
@@ -351,23 +348,28 @@ fn deposit(a: &mut [AccountView], mut d: Args) -> Res<()> {
     ensure!(same(mint.address(), &MINT) && same(mint_authority.address(), &MINT_AUTHORITY), WrongAccounts);
     ensure!(same(treasury.address(), &v.treasury) && same(vault_tokens.address(), &target.tokens), WrongAccounts);
 
-    let (nav, [_, Some(rate)]) = v.value(states, clock.epoch, None, Some(i))? else {
+    let (nav, [_, Some((rate, held))]) = v.value(states, clock.epoch, None, Some(i))? else {
         return Err(HopError::NoSuchPool.into());
     };
+    // Deposits count at book value and withdrawals pay out a bit of everything. While the vault holds other tokens
+    // too, that would let anyone trade a token bought below book value for them. So the target must be 99% of it.
+    let others = sub(nav, held)?;
+    ensure!(others <= MIN_DEPOSIT_LAMPORTS || others as u128 * 100 <= nav as u128, Rebalancing);
+
     let supply = read_mint(mint)?.supply;
     let fee = v.take_fee(nav, supply)?;
-    mint_shares(mint, treasury, mint_authority, fee)?;
+    let first = supply == 0 || nav == 0; // then there is no fee either
+    mint_shares(mint, treasury, mint_authority, if first { BASE_SHARES } else { fee })?;
     let supply = add(supply, fee)?;
 
     let value = rate.value(amount)?;
-    let first = supply == 0 || nav == 0;
     ensure!(value >= if first { MIN_FIRST_DEPOSIT_LAMPORTS } else { MIN_DEPOSIT_LAMPORTS }, TooSmall);
     ensure!(add(nav, value)? <= v.cap_lamports, CapReached);
-    let shares = if first { value } else { to_u64(mul_div(value as u128, supply as u128, nav as u128)?)? };
+    let shares = if first { sub(value, BASE_SHARES)? } else { to_u64(mul_div(value, supply, nav)?)? };
     // With this many shares, rounding down can cost the depositor at most 0.1%, whatever the share price.
     ensure!(shares >= MIN_SHARES && shares >= min_shares, Slippage);
     if first {
-        v.high_water = PRICE_SCALE.to_le_bytes();
+        v.high_water = (PRICE_SCALE as u128).to_le_bytes();
     }
 
     transfer(user_tokens, vault_tokens, user, amount, &[])?;
@@ -395,17 +397,19 @@ fn withdraw(a: &mut [AccountView], mut d: Args) -> Res<()> {
 
     let seeds = [Seed::from(b"authority"), Seed::from(&AUTHORITY_BUMP)];
     let by = [Signer::from(&seeds)];
-    let (mut it, mut paid, n) = (pairs.iter(), 0u64, v.listed().len());
+    let (mut it, mut paid, n) = (pairs.iter(), false, v.listed().len());
     for p in v.pools.iter_mut().take(n).filter(|p| p.balance > 0) {
         let (Some(from), Some(to)) = (it.next(), it.next()) else { return Err(HopError::WrongAccounts.into()) };
         ensure!(same(from.address(), &p.tokens) && !same(from.address(), to.address()), WrongAccounts);
-        let out = to_u64(mul_div(p.balance as u128, shares as u128, supply as u128)?)?;
+        let out = to_u64(mul_div(p.balance, shares, supply)?)?;
         p.balance = sub(p.balance, out)?;
-        paid = add(paid, out)?;
-        transfer(from, to, authority, out, &by)?;
+        if out > 0 {
+            paid = true;
+            transfer(from, to, authority, out, &by)?;
+        }
     }
     ensure!(it.next().is_none(), WrongAccounts);
-    ensure!(paid > 0, TooSmall);
+    ensure!(paid, TooSmall);
     log(&[b"withdraw", user.address().as_array(), &shares.to_le_bytes()]);
     Ok(())
 }

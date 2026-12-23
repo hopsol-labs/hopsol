@@ -38,7 +38,7 @@ async function fitting<T>(build: (maxAccounts: number) => Promise<T>): Promise<T
   throw new Error("No route is small enough right now. Try again in a minute.");
 }
 
-export const sharesFor = (s: Snapshot, value: bigint) => (s.supply === 0n || s.nav === 0n ? value : (value * s.supply) / s.nav);
+export const sharesFor = (s: Snapshot, value: bigint) => (s.supply === 0n || s.nav === 0n ? value - 1_000_000n : /* the first deposit leaves 0.001 SOL of shares with the treasury */ (value * s.supply) / s.nav);
 export const solFor = (s: Snapshot, shares: bigint) => (s.supply === 0n ? 0n : (shares * s.nav) / s.supply);
 
 export const depositSol = (c: Connection, s: Snapshot, user: PublicKey, lamports: bigint): Promise<Plan> =>
