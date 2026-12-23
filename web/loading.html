@@ -17,6 +17,8 @@
     #loading.done { pointer-events: none; }
     #loading.done .deep { opacity: 0; } #loading.done .bar { opacity: 0; }
     #loading.done .pane { animation: clear 1.15s .3s cubic-bezier(.45, 0, .25, 1) forwards; }
+    /* Phones: no blur of a whole screen, and gone in a third of a second */
+    @media (pointer: coarse), (max-width: 800px) { #loading .pane { display: none; } #loading .deep i { animation: none; } #loading.done .deep, #loading.done .bar { transition: opacity .3s; } }
     @keyframes clear { 85% { opacity: 1; } to { --open: 100%; opacity: 0; } }
     @keyframes drift { from { translate: -7vmax 4vmax; scale: 1 .8; } to { translate: 7vmax -4vmax; scale: 1.1 1.25; } }
     @media (prefers-reduced-motion: reduce) { #loading * { animation: none !important; } #loading.done .pane { opacity: 0; transition: opacity .5s; } }
@@ -26,7 +28,7 @@
   <noscript><style>#loading { display: none !important; }</style></noscript>
   <script>
     // The page calls hopReady() once its first picture is drawn. If anything is slow, show the page after 8 seconds regardless.
-    window.hopReady = function () { var l = document.getElementById("loading"); if (!l || l.className === "done") return; l.className = "done"; setTimeout(function () { l.remove(); }, 1500); };
+    window.hopReady = function () { var l = document.getElementById("loading"); if (!l || l.className === "done") return; l.className = "done"; setTimeout(function () { l.remove(); }, matchMedia("(pointer: coarse), (max-width: 800px)").matches ? 350 : 1500); };
     setTimeout(function () { var l = document.getElementById("loading"); if (l && !l.className) l.className = "go"; }, 30);
     setTimeout(window.hopReady, 8000);
   </script>

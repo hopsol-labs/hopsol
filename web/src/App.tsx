@@ -41,7 +41,7 @@ export function App() {
               return (
                 <li key={p.symbol} className={here(p.mint) ? "here" : ""}>
                   <span className="pool">{p.name} <small>{p.symbol}</small>{snap && i >= 0 && snap.vault.pools[i]!.balance > 0n && <em>{fmt(valueOf(snap.rates[i]!, snap.vault.pools[i]!.balance), 2)} SOL held</em>}</span>
-                  <span className="stem" aria-hidden="true"><i style={{ width: p.apy === null ? 0 : at(p.apy) }}><img src={`/pools/${p.symbol}.png`} alt="" width="40" height="40" /></i></span>
+                  <span className="stem" aria-hidden="true"><i style={{ width: p.apy === null ? 0 : at(p.apy) }}><img src={`/pools/${p.symbol}.webp`} alt="" width="40" height="40" /></i></span>
                   <strong>{p.apy === null ? "No data" : `${p.apy.toFixed(2)}%`}</strong>
                   {here(p.mint) && <span className="sr">{held.size ? "hopSOL is here" : "hopSOL would be here"}</span>}
                 </li>
@@ -50,7 +50,7 @@ export function App() {
           </ul>
           <h3>Listed, waiting for history</h3>
           <p>These {waiting.length} pass our checks too, but nobody publishes their yields yet. The bot records them every day and can use them after 30 days.</p>
-          <ul className="waiting">{waiting.map((p) => <li key={p.symbol} className={held.has(p.mint) ? "here" : ""}><img src={`/pools/${p.symbol}.png`} alt="" width="32" height="32" loading="lazy" /><span>{p.name}</span></li>)}</ul>
+          <ul className="waiting">{waiting.map((p) => <li key={p.symbol} className={held.has(p.mint) ? "here" : ""}><img src={`/pools/${p.symbol}.webp`} alt="" width="32" height="32" loading="lazy" /><span>{p.name}</span></li>)}</ul>
           <p className="fine">Solana has {FOUND.total.toLocaleString("en-US")} staking pools. We list the ones that hold at least 10,000 SOL, pay holders at least 90% of rewards, cannot be frozen, and cost 0.25% or less to swap 1,000 SOL in and out.</p>
           <p className="fine">Lines start at {LOW}%, not at zero, so the gaps look bigger than they are. Yields from <a href="https://defillama.com/yields?chain=Solana" target="_blank" rel="noreferrer">DefiLlama</a>, {new Date(y.asOf).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}.</p>
           <div className="proof">

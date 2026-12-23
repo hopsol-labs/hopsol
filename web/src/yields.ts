@@ -1,9 +1,10 @@
 import { INF_LLAMA, RATED } from "../../sdk/pools";
 import { steadyApy } from "../../keeper/strategy";
 import saved from "./yields.json";
+import { LITE } from "./site/film";
 
 export type Yields = { asOf: string; apy: Record<string, number | null> };
-const KEY = "hopsol-yields", HOURS = 6;
+const KEY = "hopsol-yields", HOURS = LITE ? 168 : 6; // asking DefiLlama means megabytes, too much for a phone
 
 export function savedYields(): Yields {
   try { const c = JSON.parse(localStorage.getItem(KEY)!); if (c.asOf > saved.asOf) return c; } catch { /* nothing saved */ }

@@ -1,10 +1,12 @@
 import { cursor, stir } from "./site/cursor";
+import { LITE, play } from "./site/film";
 import { sound } from "./site/sound";
 /** The same living scene as the site's opening, behind the deposit form. It rests while the form is off screen. */
 async function start() {
   sound.ready();
   const root = document.documentElement, canvas = document.querySelector<HTMLCanvasElement>("#scene")!;
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) { root.classList.add("still"); window.hopReady(); return; }
+  if (LITE) { root.classList.add("lite"); await play(canvas, () => 0).catch(() => root.classList.add("still")); window.hopReady(); return; }
   const follow = cursor(); let last = performance.now(), paint: (dt: number) => void = () => {};
   const frame = (now: number) => { const dt = Math.min(0.05, (now - last) / 1000); last = now; follow(dt); paint(dt); sound.frame(dt, 0, 0); requestAnimationFrame(frame); };
   requestAnimationFrame(frame);

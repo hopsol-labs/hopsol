@@ -2,6 +2,7 @@ import { FOUND, POOLS } from "../../../sdk/pools";
 import { decide } from "../../../keeper/strategy";
 import { THREAD, freshYields, savedYields, type Yields } from "../yields";
 import { cursor, stir } from "./cursor";
+import { LITE, play } from "./film";
 import { sound } from "./sound";
 import type { World } from "./world";
 
@@ -15,12 +16,13 @@ const pct = (s: string) => { const v = yields.apy[s]; return v == null ? "No dat
 const nameOf = (s: string) => THREAD.find((p) => p.symbol === s)!.name;
 const top = () => THREAD.map((p) => p.symbol).sort((a, b) => (yields.apy[b] ?? 0) - (yields.apy[a] ?? 0))[0]!;
 
-const buttons = THREAD.map((p, i) => {
+const buttons = (LITE ? [] : THREAD).map((p, i) => {
   const b = document.createElement("button");
   b.type = "button"; b.onclick = () => { sound.leap(i); choose(p.symbol, true); }; b.onpointerenter = () => { world?.hover(i); sound.bell(i); }; b.onpointerleave = () => world?.hover(-1); $("#drops").append(b);
   return b;
 });
 function choose(symbol: string, byHand = false) {
+  if (LITE) return; // phones show no list of pools
   at = symbol;
   const apys = Object.fromEntries(THREAD.map((p) => [p.symbol, yields.apy[p.symbol] ?? null]));
   const d = decide(symbol, apys, COST), best = top();
@@ -48,7 +50,7 @@ const earn = () => {
 };
 put.oninput = earn; put.onfocus = () => put.select(); earn();
 show();
-freshYields(yields).then((n) => { if (n) { yields = n; show(); } });
+if (!LITE) freshYields(yields).then((n) => { if (n) { yields = n; show(); } });
 
 /** Where the reader is: whole numbers are chapters at rest, fractions are the journey between them. */
 const HOLD = 0.32;
@@ -83,6 +85,16 @@ function letters() {
     [...c.children].slice(1).forEach((el, i) => (el as HTMLElement).style.setProperty("--n", String(10 + i * 7)));
   });
 }
+/** Phones: pictures instead of the 3D scene, and styles are touched only when a chapter changes. */
+async function light() {
+  document.documentElement.classList.add("live"); measure(); let width = innerWidth, near = -1, before = 0;
+  addEventListener("resize", () => { if (innerWidth !== width) { width = innerWidth; measure(); } });
+  const film = await play($<HTMLCanvasElement>("#scene"), () => place(scrollY), (p, dt, speed) => {
+    const i = Math.round(p), n = Math.abs(p - i) < 0.2 ? i : -1; if (n !== near) { near = n; sections.forEach((s, k) => s.classList.toggle("on", k === n)); }
+    if (before < 4.7 && p >= 4.7) sound.land(); before = p; sound.frame(dt, Math.min(1, speed * 0.4), i);
+  });
+  window.hopReady(); void document.fonts.ready.then(measure); setTimeout(() => void film.rest(), 200);
+}
 const still = () => { document.documentElement.classList.add("still"); window.hopReady(); };
 /** Scrolling on past the last words opens the app. It has to be a scroll made now: coming back here never sends you off again. */
 let armed = false, leaving = false;
@@ -93,8 +105,9 @@ function onward(goal: number) {
 }
 addEventListener("pageshow", (e) => { if (e.persisted) { leaving = armed = false; scrollTo(0, sections.at(-1)!.offsetTop); } });
 async function start() {
-  sound.ready();
+  document.documentElement.classList.toggle("lite", LITE); sound.ready();
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return still();
+  if (LITE) return light().catch((e) => { console.warn("Showing the still page.", e); document.documentElement.classList.remove("live"); still(); });
   try {
     const { World } = await import("./world");
     world = new World($<HTMLCanvasElement>("#scene"));
