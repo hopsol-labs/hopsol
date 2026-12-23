@@ -1,4 +1,4 @@
-use pinocchio::program_error::ProgramError;
+use pinocchio::error::ProgramError;
 
 /// Sent to callers as 6000 + position. `ERRORS` in sdk/client.ts lists the same names in the same order.
 #[derive(Clone, Copy)]

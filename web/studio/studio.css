@@ -1,0 +1,27 @@
+@import "@fontsource/marcellus";
+@import "@fontsource-variable/figtree";
+/* 1u is one hundredth of the short side, so every format shares the same type sizes. */
+:root { --u: calc(var(--short) * 1px / 100); --paper: #fbf3f0; --dim: #dcc6c2; --hot: #ff4a36; }
+* { box-sizing: border-box; margin: 0; }
+html, body { overflow: hidden; background: #070304; color: var(--paper); font-family: "Figtree Variable", sans-serif; font-weight: 300; }
+#scene, #shade, #ui, #black { position: fixed; inset: 0; width: 100vw; height: 100vh; }
+#black { background: #050203; opacity: 0; pointer-events: none; }
+#ui > * { position: absolute; }
+.t { font-size: calc(var(--u) * var(--s, 9)); line-height: 1.08; letter-spacing: -0.03em; text-wrap: balance; }
+.t .w { display: inline-block; white-space: nowrap; } .t .l { display: inline-block; }
+.p { font-size: calc(var(--u) * var(--s, 3.2)); line-height: 1.42; color: var(--dim); font-weight: 400; text-wrap: pretty; }
+.p b { color: var(--paper); font-weight: 500; }
+.name { font-family: Marcellus, serif; font-size: calc(var(--u) * var(--s, 4)); letter-spacing: -0.01em; }
+.big { font-size: calc(var(--u) * var(--s, 20)); line-height: 0.95; letter-spacing: -0.05em; font-weight: 300; font-variant-numeric: tabular-nums; }
+.rows { display: grid; } .rows > div { display: flex; justify-content: space-between; align-items: baseline; gap: calc(var(--u) * 4); padding: calc(var(--u) * 2.3) 0; border-bottom: 1px solid #fbf3f033; font-size: calc(var(--u) * 4); }
+.rows span:last-child { font-size: calc(var(--u) * 7); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+pre { font: 400 calc(var(--u) * 2.75)/1.75 ui-monospace, Menlo, monospace; color: #cdb6b2; white-space: pre; } pre i { font-style: normal; color: var(--paper); } pre u { text-decoration: none; color: #ff8d7c; }
+.wire { height: calc(var(--u) * 0.9); border-radius: 9px; transform-origin: left; background: linear-gradient(90deg, #ff2a1c, #ff7a52 70%, #fff1dc); box-shadow: 0 0 calc(var(--u) * 2.4) #ff2a1ccc, 0 0 calc(var(--u) * 7) #ff1c1488; }
+.wire.cold { background: #8e7470; box-shadow: none; }
+.phone { border-radius: calc(var(--u) * 6); overflow: hidden; outline: 1px solid #fbf3f040; box-shadow: 0 calc(var(--u) * 4) calc(var(--u) * 14) #000c, 0 0 calc(var(--u) * 16) #ff1c1433; background: #070304; } .phone img, .phone canvas { display: block; width: 100%; }
+.coin { translate: -50% 0; text-align: center; font-size: calc(var(--u) * 2.7); line-height: 1.25; text-shadow: 0 0 12px #000; } .coin b { display: block; font-weight: 400; font-size: calc(var(--u) * 4); letter-spacing: -0.02em; }
+#loading { display: none !important; }
+.stack { display: grid; gap: calc(var(--u) * 3.6); }
+.bar > div:first-child { display: flex; justify-content: space-between; align-items: baseline; font-size: calc(var(--u) * 4.2); margin-bottom: calc(var(--u) * 1.6); }
+.grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: calc(var(--u) * 2) 0; text-align: center; font-size: calc(var(--u) * 2.6); } .grid img, .grid b { display: block; margin: 0 auto calc(var(--u) * 0.8); width: calc(var(--u) * 7.6); height: calc(var(--u) * 7.6); border-radius: 50%; object-fit: cover; }
+.grid b { display: grid; place-items: center; outline: 1px solid #fbf3f066; outline-offset: -1px; font-weight: 400; font-size: calc(var(--u) * 3); }

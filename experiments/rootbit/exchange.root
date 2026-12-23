@@ -1,0 +1,74 @@
+program exchange
+error Unauthorized = 20
+error WrongAccounts = 21
+error StaleRate = 22
+error TooSmall = 23
+error Slippage = 24
+error HopLoss = 25
+error DailyLoss = 26
+input op:u64 give:u64 want:u64
+account who signer
+account state mut owned keeper:pubkey pool_a:pubkey tokens_a:pubkey pool_b:pubkey tokens_b:pubkey shares:pubkey bal_a:u64 bal_b:u64 supply:u64 day:u64 lost:u64
+account pay mut token
+account receive mut token
+account inbound mut token
+account outbound mut token
+account a kind:u8 k1:pubkey k2:pubkey k3:pubkey bump:u8 k4:pubkey k5:pubkey lst:pubkey k6:pubkey k7:pubkey sol:u64 tokens:u64 epoch:u64 r1:pubkey r2:pubkey r3:pubkey r4:pubkey r5:pubkey r6:pubkey r7:pubkey r8:pubkey r9:pubkey r10:pubkey r11:u64 r12:u8
+account b kind:u8 k1:pubkey k2:pubkey k3:pubkey bump:u8 k4:pubkey k5:pubkey lst:pubkey k6:pubkey k7:pubkey sol:u64 tokens:u64 epoch:u64 r1:pubkey r2:pubkey r3:pubkey r4:pubkey r5:pubkey r6:pubkey r7:pubkey r8:pubkey r9:pubkey r10:pubkey r11:u64 r12:u8
+account time clockvar
+callee spl "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+pda state = ["vault"]
+require a.key == state.pool_a else WrongAccounts
+require b.key == state.pool_b else WrongAccounts
+require a.epoch >= time.slot / 432000 else StaleRate
+require b.epoch >= time.slot / 432000 else StaleRate
+require pay.authority == who.key else Unauthorized
+require inbound.authority == state.key else WrongAccounts
+require outbound.authority == state.key else WrongAccounts
+require give > 0 else TooSmall
+var out = 0
+if op == 0
+    require inbound.key == state.tokens_a else WrongAccounts
+    require outbound.key == state.shares else WrongAccounts
+    let nav = muldiv(state.bal_a, a.sol, a.tokens) + muldiv(state.bal_b, b.sol, b.tokens)
+    let value = muldiv(give, a.sol, a.tokens)
+    require value >= 1000000 else TooSmall
+    out = muldiv(value, state.supply, nav)
+    require out >= 1000 else TooSmall
+    state.bal_a = state.bal_a + give
+    state.supply = state.supply + out
+end
+if op == 1
+    require inbound.key == state.shares else WrongAccounts
+    require outbound.key == state.tokens_a else WrongAccounts
+    let nav = muldiv(state.bal_a, a.sol, a.tokens) + muldiv(state.bal_b, b.sol, b.tokens)
+    let value = muldiv(give, nav, state.supply)
+    out = muldiv(value, a.tokens, a.sol)
+    state.bal_a = state.bal_a - out
+    state.supply = state.supply - give
+end
+if op == 2
+    require who.key == state.keeper else Unauthorized
+    require inbound.key == state.tokens_b else WrongAccounts
+    require outbound.key == state.tokens_a else WrongAccounts
+    out = want
+    let paid = muldiv_up(out, a.sol, a.tokens)
+    let got = muldiv(give, b.sol, b.tokens)
+    require paid <= got + paid * 30 / 10000 else HopLoss
+    let nav = muldiv(state.bal_a, a.sol, a.tokens) + muldiv(state.bal_b, b.sol, b.tokens)
+    if state.day != time.unix_timestamp / 172800
+        state.day = time.unix_timestamp / 172800
+        state.lost = 0
+    end
+    if paid > got
+        state.lost = state.lost + paid - got
+    end
+    require state.lost <= nav * 40 / 10000 else DailyLoss
+    state.bal_a = state.bal_a - out
+    state.bal_b = state.bal_b + give
+end
+require out > 0 else TooSmall
+require out >= want else Slippage
+invoke(spl, [write(pay),write(inbound),sign(who)], [u8(3),u64(give)])
+invoke(spl, [write(outbound),write(receive),sign(state)], [u8(3),u64(out)])
+accept

@@ -46,10 +46,11 @@ Full rehearsal on a local copy of mainnet (needs surfpool 1.11 or newer, older o
 2. Deploy with `.keys/program.json` as the program address. Back that file up; it is not in git.
 3. `bun scripts/admin.ts init <keeper> <treasury>`, then `add-pools`. Commands only rehearse until you add `--live`.
 4. Move the admin and upgrade keys to a multisig (`propose-admin`).
-5. Run `bun keeper/run.ts --live` from cron every few hours. It records every pool's rate in `keeper/rates.json`; keep that file, pools without public yields need 30 days of it.
+5. Turn the bot on. It is already installed on the server as `hopsol-keeper` (files in `keeper/server`), runs every six hours, and until launch only records pool rates; pools without public yields need 30 days of that. `init` needs its address as the keeper. Then add `--live` to `ExecStart`, put a private RPC address in `/etc/hopsol-keeper/env`, and send it a little SOL for fees.
+   New version: `bun build keeper/run.ts --target=node --format=esm --outfile keeper.mjs`, copied to `/opt/hopsol-keeper/`. Log: `journalctl -u hopsol-keeper`.
 6. Site: `cd web && bunx vite build && wrangler pages deploy --project-name hopsol`. The RPC address is the `RPC_UPSTREAM` secret on Cloudflare, used by `web/functions/rpc.ts`, so visitors never see the key.
 
-It starts with a 100 SOL cap and no fee.
+It starts with no deposit cap and no fee. `admin.ts cap <SOL>` can set a cap later, `cap none` removes it.
 
 ## Devnet
 
@@ -60,3 +61,12 @@ The program is on devnet with two real test stake pools (`sdk/devnet.json`). Jup
     RPC_URL=... ADMIN_KEY=... bun scripts/devnet-try.ts                                # deposit and withdraw with a throwaway wallet
 
 The older v0 format is refused by devnet, and Solana CLI 3.0.13 cannot read the v3 one, which is why `scripts/deploy.ts` exists.
+
+## Posts and videos
+
+`web/studio` films the site's 3D scene for social posts: `films.ts` holds the videos, `cards.ts` the images, `score.ts` the music. With the dev server on port 5199:
+
+    cd web/studio && node shoot.mjs ~/hopsol-posts/videos trailer-wide     # one film at a time, they need memory
+    cd web/studio && node shoot.mjs ~/hopsol-posts/images cards
+
+It needs `puppeteer-core`; set `PUPPETEER_FROM` to a file in a folder that has it. The `app` film also needs a recorded deposit in `.app/`, which is not in the repo.

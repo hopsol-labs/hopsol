@@ -3,8 +3,9 @@
  *   RPC_URL=... KEEPER_KEY=path bun keeper/run.ts          prints what it would do
  *   RPC_URL=... KEEPER_KEY=path bun keeper/run.ts --live   does it
  */
+import { readFileSync } from "node:fs";
 import { AddressLookupTableAccount, ComputeBudgetProgram, Connection, Keypair, PublicKey, TransactionInstruction, TransactionMessage, VersionedTransaction } from "@solana/web3.js";
-import { AUTHORITY, ixs, loadVault, valueOf } from "../sdk/client";
+import { AUTHORITY, decodeRate, ixs, loadVault, valueOf } from "../sdk/client";
 import { POOLS } from "../sdk/pools";
 import { RULE, best, decide, steadyApy } from "./strategy";
 import { record, recordedApy } from "./rates";
@@ -14,10 +15,19 @@ const JUP = process.env.JUPITER_URL ?? "https://lite-api.jup.ag/swap/v1";
 const need = (k: string) => process.env[k] ?? (console.error(`Set ${k}`), process.exit(2));
 const live = process.argv.includes("--live");
 const c = new Connection(need("RPC_URL"), "confirmed");
-const keeper = Keypair.fromSecretKey(Uint8Array.from(await Bun.file(need("KEEPER_KEY")).json()));
+const keeper = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(readFileSync(need("KEEPER_KEY"), "utf8"))));
 
 const s = await loadVault(c);
-if (!s) { console.error("hopSOL is not launched on this network"); process.exit(1); }
+if (!s) {
+  // Before launch: keep the daily record going, and say which pool the rule would pick.
+  if ((await c.getGenesisHash()) !== "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d") { console.error("hopSOL is not launched on this network"); process.exit(1); }
+  const [found, { epoch }] = await Promise.all([c.getMultipleAccountsInfo(POOLS.map((p) => new PublicKey(p.state))), c.getEpochInfo()]);
+  const now = POOLS.flatMap((p, i) => { const a = found[i], rate = a && decodeRate(a.owner, a.data); return rate && (rate.epoch === null || rate.epoch >= BigInt(epoch)) ? [{ mint: p.mint, rate }] : []; });
+  const log = await record(now), apys: Record<string, number | null> = {};
+  for (const p of POOLS) apys[p.symbol] = p.llama ? steadyApy(lastDays(await history(p.llama), RULE.lookbackDays, new Date(Date.now() - 864e5)), RULE.lookbackDays) : recordedApy(log[p.mint], RULE.lookbackDays);
+  console.log(`Not launched yet. Recorded ${now.length} of ${POOLS.length} pools, ${Object.values(apys).filter((x) => x !== null).length} have enough history. Best today: ${best(apys) ?? "none"}`);
+  process.exit(0);
+}
 const { vault, rates } = s;
 if (vault.paused) { console.log("Vault is paused. Nothing to do."); process.exit(0); }
 const symbol = (i: number) => POOLS.find((p) => p.mint === vault.pools[i]!.mint.toBase58())?.symbol ?? vault.pools[i]!.mint.toBase58();

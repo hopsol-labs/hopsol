@@ -1,15 +1,14 @@
 //! Reads how much SOL one staking token is worth straight from the staking pool's own account.
 //! No oracle is involved: the number is the pool's own books.
 use crate::{ensure, error::HopError, token::{owned, same}, Res};
-use pinocchio::{account_info::AccountInfo, pubkey::Pubkey};
-use pinocchio_pubkey::pubkey;
+use pinocchio::{AccountView, Address};
 
-pub const SPL_STAKE_POOL: Pubkey = pubkey!("SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy");
-pub const SANCTUM_SPL: Pubkey = pubkey!("SP12tWFxD9oJsVWNavTTBZvMbA6gkAmxtVgxdqvyvhY");
-pub const SANCTUM_SPL_MULTI: Pubkey = pubkey!("SPMBzsVUuoHA4Jm6KunbsotaahvVikZs1JyTW6iJvbn");
-pub const MARINADE: Pubkey = pubkey!("MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD");
-pub const MARINADE_STATE: Pubkey = pubkey!("8szGkuLTAux9XMgZ2vtY39jVSowEcpBfFfD8hXSEqdGC");
-pub const MSOL_MINT: Pubkey = pubkey!("mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So");
+pub const SPL_STAKE_POOL: Address = Address::from_str_const("SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy");
+pub const SANCTUM_SPL: Address = Address::from_str_const("SP12tWFxD9oJsVWNavTTBZvMbA6gkAmxtVgxdqvyvhY");
+pub const SANCTUM_SPL_MULTI: Address = Address::from_str_const("SPMBzsVUuoHA4Jm6KunbsotaahvVikZs1JyTW6iJvbn");
+pub const MARINADE: Address = Address::from_str_const("MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD");
+pub const MARINADE_STATE: Address = Address::from_str_const("8szGkuLTAux9XMgZ2vtY39jVSowEcpBfFfD8hXSEqdGC");
+pub const MSOL_MINT: Address = Address::from_str_const("mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So");
 
 const STAKE_POOL_LEN: usize = 282;
 const MSOL_PRICE_OFFSET: usize = 512;
@@ -47,17 +46,17 @@ fn u64_at(d: &[u8], at: usize) -> Res<u64> {
 
 /// Checks that `state` is a real pool account for `mint` and returns its rate.
 /// `epoch` is the current epoch; a stake pool that has not been updated this epoch is refused.
-pub fn read_rate(state: &AccountInfo, mint: &Pubkey, epoch: Option<u64>) -> Res<Rate> {
-    let d = state.try_borrow_data()?;
+pub fn read_rate(state: &AccountView, mint: &Address, epoch: Option<u64>) -> Res<Rate> {
+    let d = state.try_borrow()?;
     let rate = if owned(state, &MARINADE) {
-        ensure!(same(state.key(), &MARINADE_STATE) && same(mint, &MSOL_MINT), BadPoolState);
+        ensure!(same(state.address(), &MARINADE_STATE) && same(mint, &MSOL_MINT), BadPoolState);
         Rate { lamports: u64_at(&d, MSOL_PRICE_OFFSET)?, tokens: 1 << 32 }
     } else {
         ensure!(
             owned(state, &SPL_STAKE_POOL) || owned(state, &SANCTUM_SPL) || owned(state, &SANCTUM_SPL_MULTI),
             BadPoolState
         );
-        ensure!(d.len() >= STAKE_POOL_LEN && d[0] == 1 && d[162..194] == mint[..], BadPoolState);
+        ensure!(d.len() >= STAKE_POOL_LEN && d[0] == 1 && d[162..194] == mint.as_array()[..], BadPoolState);
         if let Some(e) = epoch {
             ensure!(u64_at(&d, 274)? >= e, StalePool);
         }

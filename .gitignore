@@ -9,3 +9,4 @@ dist/
 .surfpool/
 keeper/rates.json
 keeper/.yields-cache.json
+web/studio/.app/

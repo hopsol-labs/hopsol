@@ -1,7 +1,7 @@
 //! The vault account: a fixed layout, read and written in place. `decodeVault` in sdk/client.ts mirrors it.
 use crate::{ensure, error::HopError, pools::*, token::{owned, same}, Res, ID, VAULT};
 use core::mem::size_of;
-use pinocchio::{account_info::{AccountInfo, RefMut}, pubkey::Pubkey};
+use pinocchio::{account::RefMut, AccountView, Address};
 
 pub const MAX_POOLS: usize = 64;
 /// How many pools may hold funds at once. Keeps every withdrawal small enough for one transaction,
@@ -26,10 +26,10 @@ pub const MIN_FIRST_DEPOSIT_LAMPORTS: u64 = 10_000_000; // 0.01 SOL
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct Pool {
-    pub mint: Pubkey,
-    pub state: Pubkey,
+    pub mint: Address,
+    pub state: Address,
     /// The vault's own token account for this mint.
-    pub tokens: Pubkey,
+    pub tokens: Address,
     /// Tokens the vault counts as its own. Tokens sent to the vault by strangers are ignored.
     pub balance: u64,
     /// New pools cannot receive funds before this time.
@@ -40,11 +40,11 @@ pub struct Pool {
 #[repr(C)]
 pub struct Vault {
     pub tag: [u8; 8],
-    pub admin: Pubkey,
-    pub pending_admin: Pubkey,
-    pub keeper: Pubkey,
+    pub admin: Address,
+    pub pending_admin: Address,
+    pub keeper: Address,
     /// hopSOL token account that receives fees.
-    pub treasury: Pubkey,
+    pub treasury: Address,
     pub cap_lamports: u64,
     /// Highest price per share (lamports * PRICE_SCALE) on which fees were already taken. A u128.
     pub high_water: [u8; 16],
@@ -66,9 +66,9 @@ pub const VAULT_LEN: usize = size_of::<Vault>();
 const _: () = assert!(size_of::<Pool>() == 120 && VAULT_LEN == 200 + 120 * MAX_POOLS);
 
 /// The one vault. Nothing else can sit at this address, and only this program can write to it.
-pub fn load(a: &AccountInfo) -> Res<RefMut<Vault>> {
-    ensure!(same(a.key(), &VAULT) && owned(a, &ID), WrongAccounts);
-    let d = a.try_borrow_mut_data()?;
+pub fn load(a: &mut AccountView) -> Res<RefMut<'_, Vault>> {
+    ensure!(same(a.address(), &VAULT) && owned(a, &ID), WrongAccounts);
+    let d = a.try_borrow_mut()?;
     ensure!(d.len() == VAULT_LEN && d[..8] == TAG, WrongAccounts);
     // SAFETY: the length is checked, the runtime aligns account data to 8 bytes, and every bit pattern is valid.
     Ok(RefMut::map(d, |d| unsafe { &mut *(d.as_mut_ptr() as *mut Vault) }))
@@ -116,7 +116,7 @@ impl Vault {
 
     /// Total SOL value of everything the vault holds, plus the rates of pools `from` and `to`.
     /// `accounts` must be exactly the state accounts of every held pool and of `to`, in list order.
-    pub fn value(&self, accounts: &[AccountInfo], epoch: u64, from: Option<u8>, to: Option<u8>) -> Res<(u64, [Option<Rate>; 2])> {
+    pub fn value(&self, accounts: &[AccountView], epoch: u64, from: Option<u8>, to: Option<u8>) -> Res<(u64, [Option<Rate>; 2])> {
         let (mut nav, mut wanted, mut it) = (0u64, [None; 2], accounts.iter());
         for (i, p) in self.listed().iter().enumerate() {
             let i = Some(i as u8);
@@ -124,7 +124,7 @@ impl Vault {
                 continue;
             }
             let a = it.next().ok_or(HopError::WrongAccounts)?;
-            ensure!(same(a.key(), &p.state), WrongAccounts);
+            ensure!(same(a.address(), &p.state), WrongAccounts);
             let r = read_rate(a, &p.mint, Some(epoch))?;
             nav = add(nav, r.value(p.balance)?)?;
             if from == i {

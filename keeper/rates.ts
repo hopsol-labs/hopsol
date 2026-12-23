@@ -1,11 +1,12 @@
 /** Our own record of what each staking token is worth, one line a day, for pools nobody publishes yields for. */
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { valueOf, type Rate } from "../sdk/client";
 export type Log = Record<string, Record<string, number>>; // mint -> day -> SOL per token
 const day = (d: Date) => d.toISOString().slice(0, 10), PATH = process.env.RATES_FILE ?? "keeper/rates.json";
 export async function record(now: { mint: string; rate: Rate }[], at = new Date()): Promise<Log> {
-  const f = Bun.file(PATH), log: Log = (await f.exists()) ? await f.json() : {};
+  const log: Log = existsSync(PATH) ? JSON.parse(readFileSync(PATH, "utf8")) : {};
   for (const { mint, rate } of now) (log[mint] ??= {})[day(at)] = Number(valueOf(rate, 10n ** 15n)) / 1e15;
-  await Bun.write(PATH, JSON.stringify(log, null, 1));
+  writeFileSync(PATH + ".new", JSON.stringify(log, null, 1)); renameSync(PATH + ".new", PATH); // a crash half way never costs us the record
   return log;
 }
 /** Yearly yield from the growth over the last `days`, or null until there is a record that old. */

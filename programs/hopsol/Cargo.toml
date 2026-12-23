@@ -2,14 +2,14 @@
 name = "hopsol"
 version = "0.2.0"
 edition = "2021"
-rust-version = "1.84"
+rust-version = "1.89"
 
 [lib]
 crate-type = ["cdylib"]
 
 [dependencies]
-pinocchio = { version = "=0.9.3", default-features = false }
-pinocchio-pubkey = "=0.3.0"
+pinocchio = { version = "=0.12.0", default-features = false, features = ["cpi"] }
+solana-address = { version = "=2.10.0", default-features = false, features = ["copy", "decode"] }
 
 [lints.rust]
 unexpected_cfgs = { level = "allow" }

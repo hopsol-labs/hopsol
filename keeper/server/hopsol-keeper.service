@@ -1,0 +1,31 @@
+[Unit]
+Description=One pass of the hopSOL bot
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+# Its own throwaway user: it cannot read other apps' files, and they cannot read its key.
+DynamicUser=yes
+StateDirectory=hopsol-keeper
+WorkingDirectory=/opt/hopsol-keeper
+# RPC_URL=... lives in this file, root only
+EnvironmentFile=/etc/hopsol-keeper/env
+LoadCredential=keeper.json:/etc/hopsol-keeper/keeper.json
+Environment=KEEPER_KEY=%d/keeper.json RATES_FILE=/var/lib/hopsol-keeper/rates.json YIELDS_FILE=/var/lib/hopsol-keeper/yields.json
+# Rehearses only. Add --live after launch.
+ExecStart=/usr/bin/node /opt/hopsol-keeper/keeper.mjs
+TimeoutStartSec=5min
+MemoryMax=400M
+CPUQuota=50%
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+# Internet only: nothing on this machine or its private network, except looking up names.
+IPAddressAllow=127.0.0.53/32
+IPAddressDeny=127.0.0.0/8 ::1/128 169.254.0.0/16 fe80::/10 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16

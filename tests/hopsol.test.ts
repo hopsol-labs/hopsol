@@ -149,6 +149,7 @@ describe("deposit and withdraw", () => {
     fails("TooSmall", alice, deposit(alice, 1000n));
     fails("Slippage", alice, deposit(alice, SOL, 2n * SOL));
     ok(admin, ixs.setConfig(admin.publicKey, { ...CONFIG, capLamports: SOL })); fails("CapReached", alice, deposit(alice, SOL));
+    ok(admin, ixs.setConfig(admin.publicKey, { ...CONFIG, capLamports: 2n ** 64n - 1n })); ok(alice, deposit(alice, SOL)); // no cap, as at launch
   });
   test("a deposit that would round to a handful of shares is refused", () => {
     ok(alice, deposit(alice, SOL)); const a = svm.getAccount(MINT)!, d = Buffer.from(a.data); d.writeBigUInt64LE(100n, 36); svm.setAccount(MINT, { ...a, data: d });
