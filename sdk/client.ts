@@ -89,8 +89,8 @@ const cfg = (c: Config): Part[] => [[16, c.feeBps], [16, c.maxHopLossBps], [16, 
 export const navAccounts = (v: Vault, also?: number) =>
   v.pools.filter((p, i) => p.balance > 0n || i === also).map((p) => key(p.state));
 
-/** The program takes deposits only while pool `i` is at least 99% of the vault, give or take 0.001 SOL, so nobody can trade between pools at book value. */
-export const settledIn = (s: Pick<Snapshot, "vault" | "rates" | "nav">, i: number) => (s.nav - valueOf(s.rates[i]!, s.vault.pools[i]!.balance)) * 100n <= (s.nav > 100_000_000n ? s.nav : 100_000_000n);
+/** The program takes deposits only while the whole vault, but for 0.001 SOL, is in pool `i`, so nobody can trade between pools at book value. */
+export const settledIn = (s: Pick<Snapshot, "vault" | "rates" | "nav">, i: number) => s.nav - valueOf(s.rates[i]!, s.vault.pools[i]!.balance) <= 1_000_000n;
 
 export const ixs = {
   initialize: (admin: PublicKey, keeper: PublicKey, treasuryOwner: PublicKey, config: Config) =>

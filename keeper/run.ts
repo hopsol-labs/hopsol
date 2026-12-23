@@ -24,7 +24,7 @@ if (!s) {
   const [found, { epoch }] = await Promise.all([c.getMultipleAccountsInfo(POOLS.map((p) => new PublicKey(p.state))), c.getEpochInfo()]);
   const now = POOLS.flatMap((p, i) => { const a = found[i], rate = a && decodeRate(a.owner, a.data); return rate && (rate.epoch === null || rate.epoch >= BigInt(epoch)) ? [{ mint: p.mint, rate }] : []; });
   const log = await record(now), apys: Record<string, number | null> = {};
-  for (const p of POOLS) apys[p.symbol] = p.llama ? steadyApy(lastDays(await history(p.llama), RULE.lookbackDays, new Date(Date.now() - 864e5)), RULE.lookbackDays) : recordedApy(log[p.mint], RULE.lookbackDays);
+    for (const p of POOLS) apys[p.symbol] = p.llama ? steadyApy(lastDays(await history(p.llama), RULE.lookbackDays, new Date(Date.now() - 864e5)), RULE.lookbackDays) : recordedApy(log[p.mint], RULE.lookbackDays);
   console.log(`Not launched yet. Recorded ${now.length} of ${POOLS.length} pools, ${Object.values(apys).filter((x) => x !== null).length} have enough history. Best today: ${best(apys) ?? "none"}`);
   process.exit(0);
 }
@@ -35,7 +35,6 @@ const fresh = (i: number) => rates[i]!.epoch === null || rates[i]!.epoch! >= s.e
 const now = Date.now() / 1000;
 // Stay a small part of any pool we enter, so our own move cannot upset it.
 const roomy = (i: number) => rates[i]!.epoch === null || rates[i]!.lamports >= s.nav * 20n;
-const log = await record(vault.pools.map((p, i) => ({ mint: p.mint.toBase58(), rate: rates[i]! })).filter((_, i) => fresh(i)));
 
 const get = async (url: string, init?: RequestInit) => {
   const r = await fetch(url, { ...init, signal: AbortSignal.timeout(15_000) });
@@ -48,9 +47,13 @@ class NotSent extends Error {}
 async function send(list: TransactionInstruction[], alts: AddressLookupTableAccount[] = []) {
   const { blockhash, lastValidBlockHeight } = await c.getLatestBlockhash();
   const fee = ComputeBudgetProgram.setComputeUnitPrice({ microLamports: Number(process.env.PRIORITY_FEE ?? 20_000) });
-  const tx = new VersionedTransaction(new TransactionMessage({ payerKey: keeper.publicKey, recentBlockhash: blockhash, instructions: [ComputeBudgetProgram.setComputeUnitLimit({ units: 1_200_000 }), fee, ...list] }).compileToV0Message(alts));
-  tx.sign([keeper]);
-  const sim = await c.simulateTransaction(tx);
+  let tx: VersionedTransaction, sim;
+  try {
+    tx = new VersionedTransaction(new TransactionMessage({ payerKey: keeper.publicKey, recentBlockhash: blockhash, instructions: [ComputeBudgetProgram.setComputeUnitLimit({ units: 1_200_000 }), fee, ...list] }).compileToV0Message(alts));
+    tx.sign([keeper]);
+    if (tx.serialize().length > 1232) throw new Error("too large for one transaction");
+    sim = await c.simulateTransaction(tx);
+  } catch (e: any) { throw new NotSent(String(e.message ?? e)); }
   if (sim.value.err) throw new NotSent(`Would fail: ${JSON.stringify(sim.value.err)}\n${sim.value.logs?.slice(-8).join("\n")}`);
   if (!live) return console.log("  rehearsal passed, not sent (add --live)");
   const sig = await c.sendTransaction(tx);
@@ -70,6 +73,8 @@ if (reopen !== null) {
   await send([ixs.setTarget(keeper.publicKey, reopen)]).then(() => { target = reopen; }, (e) => console.log("  not possible now:", String(e.message ?? e).split("\n")[0]));
 }
 
+const log = await record(vault.pools.map((p, i) => ({ mint: p.mint.toBase58(), rate: rates[i]! })).filter((_, i) => fresh(i)))
+  .catch((e): Awaited<ReturnType<typeof record>> => { console.log("Could not keep the rate record:", String(e.message ?? e)); process.exitCode = 3; return {}; });
 const apys: Record<string, number | null> = {};
 for (const [i, p] of vault.pools.entries()) {
   const info = POOLS.find((x) => x.mint === p.mint.toBase58());
@@ -89,16 +94,18 @@ let moved = false;
 const used = vault.lossEpoch === s.epoch ? vault.epochLoss : 0n;
 for (const [from, p] of vault.pools.entries()) {
   if (from === to || p.balance === 0n || moved) continue; // one hop per pass; the next pass starts from fresh numbers
-  // Ask for the real price of the whole move. Too expensive, or no route? Try half, down to an eighth.
-  for (let amount = p.balance, tries = 0; tries < 4 && amount > 0n; amount /= 2n, tries++) {
+  // A switched off pool has to be left, and a started move finished, whatever the yields say. The loss limits still hold.
+  const must = finishing || !p.enabled;
+  // Ask for the real price of the whole move. Too expensive, or no route? Try half, down to an eighth, or as small as it takes when we must.
+  for (let amount = p.balance, tries = 0, accounts = 26; tries < (must ? 12 : 4) && amount > 0n; amount /= 2n, tries++) {
     const vin = valueOf(rates[from]!, amount), line = `${symbol(from)} -> ${symbol(to)}: ${Number(vin) / 1e9} SOL`;
     if (vin === 0n) break;
     let list: TransactionInstruction[], alts: AddressLookupTableAccount[];
     try {
-      const q = await get(`${JUP}/quote?inputMint=${p.mint}&outputMint=${vault.pools[to]!.mint}&amount=${amount}&slippageBps=5&maxAccounts=26`);
+      const q = await get(`${JUP}/quote?inputMint=${p.mint}&outputMint=${vault.pools[to]!.mint}&amount=${amount}&slippageBps=5&maxAccounts=${accounts}`);
       const vout = valueOf(rates[to]!, BigInt(q.otherAmountThreshold)), loss = vin > vout ? vin - vout : 0n, cost = Number((loss * 1_000_000n) / vin) / 100;
       const d = decide(symbol(from), { ...usable, [symbol(from)]: apys[symbol(from)] ?? null }, cost);
-      const why = cost > vault.config.maxHopLossBps ? "more than a hop may lose" : !fitsBudget(loss, s.nav, used, vault.config.maxEpochLossBps) ? "more than is left of this epoch's budget" : process.env.FORCE_TO || finishing || d.hop ? null : d.why;
+      const why = cost > vault.config.maxHopLossBps ? "more than a hop may lose" : !fitsBudget(loss, s.nav, used, vault.config.maxEpochLossBps) ? "more than is left of this epoch's budget" : process.env.FORCE_TO || must || d.hop ? null : d.why;
       console.log(`${line}, expected gain ${d.gainBps.toFixed(1)} bps, worst cost ${cost.toFixed(1)} bps: ${why ?? "hop"}`);
       if (why) continue;
       const w = await get(`${JUP}/swap-instructions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ quoteResponse: q, userPublicKey: AUTHORITY.toBase58(), wrapAndUnwrapSol: false, useSharedAccounts: true }) });
@@ -107,7 +114,7 @@ for (const [from, p] of vault.pools.entries()) {
       // Both in one transaction, so deposits can never be left pointing at the pool we just left.
       list = [...(target === to ? [] : [ixs.setTarget(keeper.publicKey, to)]), ixs.hop(keeper.publicKey, vault, from, to, amount, swap.keys, swap.data)];
     } catch (e: any) { console.log(`${line}: no route (${String(e.message ?? e).slice(0, 120)})`); continue; }
-    try { await send(list, alts); moved = true; break; } catch (e) { if (!(e instanceof NotSent)) throw e; console.log(`  ${e.message.slice(0, 400)}`); } // once sent, never guess: stop and look again next time
+    try { await send(list, alts); moved = true; break; } catch (e) { if (!(e instanceof NotSent)) throw e; console.log(`  ${e.message.slice(0, 400)}`); accounts = Math.max(14, accounts - 4); } // once sent, never guess: stop and look again next time
   }
 }
 if (!moved && place === "empty" && target !== to) { console.log(`New deposits go to ${symbol(to)}`); await send([ixs.setTarget(keeper.publicKey, to)]); }

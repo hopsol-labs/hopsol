@@ -28,7 +28,7 @@ Solana has many staking pools, and the best paying one keeps changing. hopSOL is
 
 | | |
 |---|---|
-| Program size | 40,680 bytes, down from 455,920 in the first Anchor version |
+| Program size | 40,568 bytes, down from 455,920 in the first Anchor version |
 | Deposit | about 5,900 compute units |
 | Withdraw | 3,700 from one pool, 5,200 from two |
 | Hop | about 22,500, plus Jupiter's own work |

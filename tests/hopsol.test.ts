@@ -213,8 +213,8 @@ describe("hopping", () => {
     // The vault holds A. If it accepted C as well, anyone could buy C at a market discount, deposit it at full book value and leave with A.
     ok(keeper, ixs.setTarget(keeper.publicKey, 2)); const before = bal(A, bob.publicKey);
     fails("Rebalancing", bob, deposit(bob, 900n * SOL)); expect(bal(A, bob.publicKey)).toBe(before);
-    ok(keeper, hop(0, 2, 87n * SOL, (87n * SOL * 125n) / 140n)); fails("Rebalancing", bob, deposit(bob, SOL)); // 1.14% is still in A
-    ok(keeper, hop(0, 2, 200_000_000n, (2n * SOL * 125n) / 1400n)); ok(bob, deposit(bob, SOL)); // under 1%: open again
+    ok(keeper, hop(0, 2, 87n * SOL, (87n * SOL * 125n) / 140n)); fails("Rebalancing", bob, deposit(bob, SOL)); // about 1% is still in A
+    ok(keeper, hop(0, 2, SOL, (SOL * 125n) / 140n)); ok(bob, deposit(bob, SOL)); // all moved: open again
   });
   test("the swap cannot take more than the keeper allowed", () => fails("UnsafeSwap", keeper, hop(0, 1, 44n * SOL, 60n * SOL, 0, 40n * SOL)));
   test("the swap cannot leave an approval behind", () => fails("UnsafeSwap", keeper, hop(0, 1, 88n * SOL, 100n * SOL, 1)));

@@ -352,9 +352,8 @@ fn deposit(a: &mut [AccountView], mut d: Args) -> Res<()> {
         return Err(HopError::NoSuchPool.into());
     };
     // Deposits count at book value and withdrawals pay out a bit of everything. While the vault holds other tokens
-    // too, that would let anyone trade a token bought below book value for them. So the target must be 99% of it.
-    let others = sub(nav, held)?;
-    ensure!(others <= MIN_DEPOSIT_LAMPORTS || others as u128 * 100 <= nav as u128, Rebalancing);
+    // too, that would let anyone trade a token bought below book value for them. So everything but dust must be in the target.
+    ensure!(sub(nav, held)? <= MIN_DEPOSIT_LAMPORTS, Rebalancing);
 
     let supply = read_mint(mint)?.supply;
     let fee = v.take_fee(nav, supply)?;
