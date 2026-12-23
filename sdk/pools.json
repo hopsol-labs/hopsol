@@ -1,0 +1,203 @@
+{
+ "found": 1864,
+ "active": 1492,
+ "epoch": 1122,
+ "pools": [
+  {
+   "symbol": "jitoSOL",
+   "name": "Jito",
+   "mint": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+   "state": "Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb",
+   "llama": "0e7d0722-9054-4907-8593-567b353c0900"
+  },
+  {
+   "symbol": "jupSOL",
+   "name": "Jupiter",
+   "mint": "jupSoLaHXQiZZTSfEWMTRRgpnyFm8f6sZdosWBjx93v",
+   "state": "8VpRhuxa7sUUepdY3kQiTmX9rS5vx4WgaXiAnXq4KCtr",
+   "llama": "52bd72a7-9e81-4112-abb4-71673e8de9bf"
+  },
+  {
+   "symbol": "dfdvSOL",
+   "name": "DeFi Development",
+   "mint": "sctmB7GPi5L2Q5G9tUSzXvhZ4YiDMEGcRov9KfArQpx",
+   "state": "pyZMBjpWsVjKANAYK5mpNbKiws2krjRPZ2N2UYCSnbP",
+   "llama": "568bbb48-dc88-4313-b1cc-ab1d4e763d6d"
+  },
+  {
+   "symbol": "mSOL",
+   "name": "Marinade",
+   "mint": "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
+   "state": "8szGkuLTAux9XMgZ2vtY39jVSowEcpBfFfD8hXSEqdGC",
+   "llama": "b3f93865-5ec8-4662-90a0-11808e0aa2bd"
+  },
+  {
+   "symbol": "pSOL",
+   "name": "Phantom",
+   "mint": "pSo1f9nQXWgXibFtKf7NWYxb5enAM4qfP6UJSiXRQfL",
+   "state": "pSPcvR8GmG9aKDUbn9nbKYjkxt9hxMS7kF1qqKJaPqJ",
+   "llama": "7f5c2e8b-0428-431b-ba6e-571c38a57010"
+  },
+  {
+   "symbol": "dSOL",
+   "name": "Drift",
+   "mint": "Dso1bDeDjCQxTrWHqUUi63oBvV7Mdm6WaobLbQ7gnPQ",
+   "state": "9mhGNSPArRMHpLDMSmxAvuoizBqtBGqYdT8WGuqgxNdn",
+   "llama": "296651fc-25f6-4434-b8ec-17c2af9808da"
+  },
+  {
+   "symbol": "vSOL",
+   "name": "The Vault",
+   "mint": "vSoLxydx6akxyMD9XEcPvGYNGq6Nn66oqVb3UkGkei7",
+   "state": "Fu9BYC6tWBo1KMKaP3CFoKfRhqv9akmy3DuYwnCyWiyC",
+   "llama": "8b46fdde-a5e4-4574-9926-6ba8047f4fca"
+  },
+  {
+   "symbol": "xSHIN",
+   "name": "Shinobi",
+   "mint": "xSoL18r4U1k2ALa4yF857VDZJqCKecLtty92nscre3o",
+   "state": "spp1mo6shdcrRyqDK2zdurJ8H5uttZE6H6oVjHxN1QN",
+   "llama": null
+  },
+  {
+   "symbol": "bbSOL",
+   "name": "Bybit",
+   "mint": "Bybit2vBJGhPF52GBdNaQfUJ6ZpThSgHBobjWZpLPb4B",
+   "state": "2aMLkB5p5gVvCwKkdSo5eZAL1WwhZbxezQr1wxiynRhq",
+   "llama": "f76cc844-73a2-4cc7-8de7-f9fb874c626d"
+  },
+  {
+   "symbol": "bSOL",
+   "name": "BlazeStake",
+   "mint": "bSo13r4TkiE4KumL71LsHTPpL2euBYLFx6h9HP3piy1",
+   "state": "stk9ApL5HeVAwPLr3TLhDXdZS8ptVu7zp6ov8HFDuMi",
+   "llama": "387d6732-59f0-4ae0-8a88-aba75a5cbe4a"
+  },
+  {
+   "symbol": "jagSOL",
+   "name": "JagPool",
+   "mint": "jag58eRBC1c88LaAsRPspTMvoKJPbnzw9p9fREzHqyV",
+   "state": "jagEdDepWUgexiu4jxojcRWcVKKwFqgZBBuAoGu2BxM",
+   "llama": "aa7c9efd-011b-4f38-b775-8a141d0baf1f"
+  },
+  {
+   "symbol": "gtSOL",
+   "name": "Gate",
+   "mint": "gateMurAxe4YFoUR6J63gXGKtkbTfdkMdLjZrCmThFP",
+   "state": "31Mwyr8Qof3LjB7Nn8fuWk6HcGVJCTYFYU3bAmW9fcL1",
+   "llama": null
+  },
+  {
+   "symbol": "fwdSOL",
+   "name": "Forward Industries",
+   "mint": "cPQPBN7WubB3zyQDpzTK2ormx1BMdAym9xkrYUJsctm",
+   "state": "2iZHumJq19hyCYkD3xFoZ6dbiFbJ5nqbwALMdJBYQsJa",
+   "llama": null
+  },
+  {
+   "symbol": "hSOL",
+   "name": "Helius",
+   "mint": "he1iusmfkpAdwvxLNGV8Y1iSbj4rUy6yMhEA3fotn9A",
+   "state": "3wK2g8ZdzAH8FJ7PKr2RcvGh7V9VYson5hrVsJM5Lmws",
+   "llama": "d7e101d6-8e6c-4348-9c5f-62398872a301"
+  },
+  {
+   "symbol": "japanSOL",
+   "name": "Japan",
+   "mint": "JApan7h6JoKBXwSGzaNmTanfY3sBWDiirWp2gqZkMGtH",
+   "state": "jHm8bwgfbaZgUv4mAGh29KthFGLTvoNF63oT5wpu4jk",
+   "llama": null
+  },
+  {
+   "symbol": "definSOL",
+   "name": "Definity",
+   "mint": "DEF1NXSZ8Th9n28hYBayrFtx9bj1EwwTiy3mhHEB9oyA",
+   "state": "Bvbu55B991evqqhLtKcyTZjzQ4EQzRUwtf9T4CcpMmPL",
+   "llama": null
+  },
+  {
+   "symbol": "rkuSOL",
+   "name": "Raiku",
+   "mint": "rkubjTrZYioRSeXwDnhwGQzvW3qkcin72JSxUt3WMVp",
+   "state": "ERhozr6u9drmAANXGRNP1oh3quSqPKEwioKH5b8v9Kkt",
+   "llama": null
+  },
+  {
+   "symbol": "bpSOL",
+   "name": "Backpack",
+   "mint": "BPSoLzmLQn47EP5aa7jmFngRL8KC3TWAeAwXwZD8ip3P",
+   "state": "ETVc1GBAiKzv2gNaA3Hfq4hsS1Mzh1NwQSxRFst7k8vz",
+   "llama": null
+  },
+  {
+   "symbol": "bonkSOL",
+   "name": "Bonk",
+   "mint": "BonK1YhkXEGLZzwtcvRTip3gAL9nCeQD7ppZBLXhtTs",
+   "state": "ArAQfbzsdotoKB5jJcZa3ajQrrPcWr2YQoDAEAiFxJAC",
+   "llama": "1d683a73-47a8-4c20-bafa-692b5ec043b5"
+  },
+  {
+   "symbol": "prSOL",
+   "name": "Prisma",
+   "mint": "11111ZSvet4hKEYUAETZWELHgkeYjyNZovzcypyAWs",
+   "state": "GWUQWK2s8rZjqtbrfSGs3yLghQGYCb1WZWFCqzpWMGuk",
+   "llama": null
+  },
+  {
+   "symbol": "haSOL",
+   "name": "haSOL",
+   "mint": "haSo1Vz5aTsqEnz8nisfnEsipvbAAWpgzRDh2WhhMEh",
+   "state": "9ovWYMZp18Qn7UVbyUvwqLSBBSEPDDA5q9pUgDFy6R23",
+   "llama": null
+  },
+  {
+   "symbol": "corvusSOL",
+   "name": "Corvus",
+   "mint": "CorvuSSoLxPKLoXWXSfn8pFSMhCRHhe7Uwqe874cmwvg",
+   "state": "E5NXU96SgMEm49RBW8ZoAzs9MBr8fgxzLtypBNGKUS66",
+   "llama": null
+  },
+  {
+   "symbol": "strongSOL",
+   "name": "Stronghold",
+   "mint": "strng7mqqc1MBJJV6vMzYbEqnwVGvKKGKedeCvtktWA",
+   "state": "GZDX5JYXDzCEDL3kybhjN7PSixL4ams3M2G4CvWmMmm5",
+   "llama": "2df41814-3481-4e53-a91f-4a621e750f91"
+  },
+  {
+   "symbol": "BulkSOL",
+   "name": "Bulk",
+   "mint": "BULKoNSGzxtCqzwTvg5hFJg8fx6dqZRScyXe5LYMfxrn",
+   "state": "3aUmJDNpMHjkxunQEkHTj2chzyryKoH2uQj6YACLD174",
+   "llama": null
+  },
+  {
+   "symbol": "lanternSOL",
+   "name": "Lantern",
+   "mint": "LnTRntk2kTfWEY6cVB8K9649pgJbt6dJLS1Ns1GZCWg",
+   "state": "LW3qEdGWdVrxNgxSXW8vZri7Jifg4HuKEQ1UABLxs3C",
+   "llama": "3acae3f1-94fe-4a48-a4bf-5669e06dc259"
+  },
+  {
+   "symbol": "iASOL",
+   "name": "inshAllah",
+   "mint": "HALALGvdNJ8u1J3uFFSsba1tyYPRF3vnYfCQ3CpJasfD",
+   "state": "C5jSbkdn83TK2ajtsAdK7T1gzH2NugZk4VoNSem2qjzR",
+   "llama": null
+  },
+  {
+   "symbol": "picoSOL",
+   "name": "Pico",
+   "mint": "picobAEvs6w7QEknPce34wAE4gknZA9v5tTonnmHYdX",
+   "state": "8Dv3hNYcEWEaa4qVx9BTN1Wfvtha1z8cWDUXb7KVACVe",
+   "llama": "924e2834-3086-439e-b10d-8b55e1acaa29"
+  },
+  {
+   "symbol": "compassSOL",
+   "name": "Compass",
+   "mint": "Comp4ssDzXcLeu2MnLuGNNFC4cmLPMng8qWHPvzAMU1h",
+   "state": "AwDeTcW6BovNYR34Df1TPm4bFwswa4CJY4YPye2LXtPS",
+   "llama": null
+  }
+ ]
+}

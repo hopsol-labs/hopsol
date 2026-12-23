@@ -1,0 +1,16 @@
+[package]
+name = "mock-swap"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.84"
+description = "Test-only stand-in loaded at Jupiter's address. Never deploy."
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+anchor-lang = "0.31.1"
+anchor-spl = { version = "0.31.1", default-features = false, features = ["token"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "allow" }

@@ -1,0 +1,15 @@
+program hop
+input amount:u64
+account keeper signer
+account state mut owned kind:u64 authority:pubkey value:u64
+account source mut token
+account target mut token
+account pool mut
+callee jupiter "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4"
+pda state = ["vault", keeper.key]
+let before:u64 = target.lamports
+invoke(jupiter, [write(source), write(target), write(pool), sign(state)], [u8(1), u64(amount)])
+let got:u64 = target.lamports - before
+require got * 1000 >= amount * 997
+state.value = got
+accept

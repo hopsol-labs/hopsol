@@ -1,0 +1,11 @@
+target/
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*-keypair.json
+.keys/
+.surfpool/
+keeper/rates.json
+keeper/.yields-cache.json

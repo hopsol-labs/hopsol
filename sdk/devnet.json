@@ -1,0 +1,18 @@
+{
+ "pools": [
+  {
+   "mint": "LTcD6DjCnBE1znDu4Nsi1Ai6svbr4HUi7Absy8jsfDo",
+   "state": "GKpRcnVUrCzj2AGPdNm5iTkfYAPbqHTnuHnpfMTMTcVN",
+   "validators": "S8UUamMYh1NR36LxBwMfCF1hkLNcmh7eBtiGKL7adSb",
+   "reserve": "A9XZaS74dq7kKStV1w5c3reQmMdss6GMmT7DqCsy6TR2",
+   "fees": "7hz93NJ2hNdwjcr4eYstxUcANUPP2SBYBqSuWdTtAsFj"
+  },
+  {
+   "mint": "2kLz1uoy4V4kGYbv2c8Z3anSKkuErKvubPzv1NAusXzL",
+   "state": "EC8eGrqG8Pz4tasAZtGcme4kusFj8S1sbWBLfmTL6NTN",
+   "validators": "7EbdMxyK274ZdoTMV74wtP5BCGoEirdueb7HccwfKJ4j",
+   "reserve": "F1dCRupXWBpe7FRjANL6X6VxB88cs93oBSxBrVeArenN",
+   "fees": "5NAYfW37Bk2q4xBhNj5t4W7oTr9cin9rk7haNi7Xo4bG"
+  }
+ ]
+}

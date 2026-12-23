@@ -1,0 +1,96 @@
+@import "@fontsource/marcellus";
+@import "@fontsource-variable/figtree";
+@import "./cursor.css";
+:root { --green: #070304; --ink: #140507; --lime: #fbf3f0; --lilac: #e2d3d1; --pastel: #fbf3f0; --display: "Marcellus", Georgia, serif; --pad: clamp(20px, 4vw, 60px); color-scheme: dark; }
+* { box-sizing: border-box; margin: 0; }
+html { background: var(--green); }
+body { font: 400 18px/1.55 "Figtree Variable", system-ui, sans-serif; color: var(--lilac); -webkit-font-smoothing: antialiased; }
+.name { font-family: var(--display); font-weight: 400; color: var(--lime); }
+h1, h2 { font-weight: 300; color: var(--lime); text-wrap: balance; }
+h1 { font-size: clamp(42px, 5.6vw, 84px); line-height: 1.03; letter-spacing: -.045em; }
+h2 { font-size: clamp(34px, 4.2vw, 62px); line-height: 1.07; letter-spacing: -.04em; }
+a { color: inherit; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+:focus-visible { outline: 2px solid var(--lime); outline-offset: 4px; border-radius: 6px; }
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 1.2s; }
+#scene.on { opacity: 1; }
+header { position: fixed; z-index: 3; inset: 0 0 auto; display: flex; align-items: center; gap: 30px; padding: 20px var(--pad); pointer-events: none; }
+header { gap: 26px; } header > * { pointer-events: auto; }
+.name { font-size: 28px; text-decoration: none; margin-right: auto; }
+nav { display: flex; gap: 26px; font-size: 16px; }
+nav a { text-decoration: none; padding: 12px 0; }
+nav a:hover, nav a[aria-current] { color: var(--lime); text-decoration: underline; }
+.pill { display: inline-flex; white-space: nowrap; align-items: center; min-height: 46px; padding: 0 22px; border-radius: 99px; background: var(--molten); box-shadow: var(--molten-glow); color: #fff; font-weight: 600; font-size: 16px; text-decoration: none; transition: transform .12s, box-shadow .25s; }
+.pill:hover { box-shadow: var(--molten-lit); }
+.pill:active { transform: scale(.97); }
+.pill.big { min-height: 58px; padding: 0 32px; font-size: 18px; }
+main { position: relative; z-index: 1; }
+section { height: 210vh; }
+section:last-child { height: 200vh; height: 200svh; }
+#dark { position: fixed; z-index: 2; inset: 0; background: #070304; opacity: 0; pointer-events: none; }
+.onward { display: flex !important; align-items: center; gap: 14px; }
+.track { width: 74px; height: 2px; border-radius: 2px; background: rgb(255 226 220 / .2); overflow: hidden; }
+.track i { display: block; height: 100%; background: #ff4a36; box-shadow: 0 0 10px #ff2a1c; scale: 0 1; transform-origin: left; }
+.stick { overflow-x: clip; position: sticky; top: 0; height: 100vh; height: 100svh; display: flex; align-items: flex-start; padding: clamp(120px, 19vh, 210px) var(--pad) 40px; }
+.copy { width: min(500px, 40vw); position: relative; z-index: 1; }
+#top .copy { width: min(640px, 48vw); }
+.copy p { margin-top: 20px; max-width: 46ch; text-wrap: pretty; }
+.copy .fine { font-size: 15px; }
+#verdict { color: var(--lime); min-height: 3.1em; }
+dl { margin-top: 26px; }
+dl div { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; padding: 10px 0; border-bottom: 1px solid rgb(225 222 237 / .3); }
+dd { margin: 0; font: 300 38px/1.1 "Figtree Variable", system-ui, sans-serif; letter-spacing: -.03em; color: var(--lime); }
+.acts { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 26px; }
+#drops button { position: absolute; left: 0; top: 0; min-width: 74px; min-height: 52px; border: 0; background: none; color: var(--lilac); font: 500 15px/1.25 "Figtree Variable", system-ui, sans-serif; cursor: pointer; text-align: center; font-variant-numeric: tabular-nums; }
+#drops b { display: block; font: 400 20px/1.2 "Figtree Variable", system-ui, sans-serif; letter-spacing: -.02em; color: var(--lime); }
+#drops button:hover, #drops button[aria-pressed="true"] { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+
+/* Words arrive as a wave: each letter sharpens a moment after the one before it. */
+.live .w { display: inline-block; }
+.live .l, .live .copy > :not(h1, h2) { display: inline-block; opacity: 0; filter: blur(14px); transition: opacity .5s, filter .6s, translate .7s cubic-bezier(.2, .7, .2, 1); transition-delay: calc(var(--n) * 9ms); translate: 0 .12em; }
+.live .copy > :not(h1, h2) { display: block; filter: blur(9px); } .live .copy > .acts { display: flex; }
+.live .copy { visibility: hidden; transition: visibility 0s .9s; } .live .copy.in { visibility: visible; transition-delay: 0s; }
+.live .past .l, .live .past > * { translate: 0 -.12em; }
+.live .copy.in .l { opacity: 1; filter: none; translate: none; transition-delay: calc(var(--n) * 22ms); }
+.live .copy.in > :not(h1, h2) { opacity: 1; filter: none; translate: none; transition-delay: calc(var(--n) * 22ms); }
+@media (max-width: 1000px) { nav { display: none; } }
+@media (max-width: 800px) {
+  body { font-size: 17px; }
+  .stick { align-items: flex-end; flex-wrap: wrap; align-content: flex-end; padding: 90px 20px max(28px, env(safe-area-inset-bottom)); }
+  .stick::before { content: ""; position: absolute; inset: 38% 0 0; background: linear-gradient(transparent, var(--dusk, rgb(8 2 4 / .84)) 42%); opacity: var(--shade, 1); }
+  #rule, #leave { --dusk: rgb(4 7 5 / .84); }
+  #proof { --dusk: rgb(12 2 4 / .86); }
+  .copy, #top .copy { width: 100%; }
+  .copy p { margin-top: 12px; }
+  #verdict { min-height: 4.7em; }
+  dd { font-size: 30px; }
+  #drops { position: relative; width: calc(100% + 40px); margin: 14px -20px 0; padding: 0 20px 6px; display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+  #drops button { position: static; flex: 0 0 88px; scroll-snap-align: center; min-width: 0; transform: none !important; border-radius: 14px; background: rgb(225 222 237 / .1); font-size: 14px; padding: 6px 2px; }
+  #drops button[aria-pressed="true"] { background: var(--pastel); color: var(--ink); text-decoration: none; }
+  #drops button[aria-pressed="true"] b { color: var(--ink); }
+}
+/* No 3D, or the visitor asked for less motion: the same story as a calm page. */
+.still #scene { display: none; }
+.still body { background: var(--green) url("/still.jpg") 75% top / cover no-repeat fixed; }
+.still section { height: auto; min-height: 0; }
+.still .stick { position: relative; height: auto; min-height: 72vh; flex-wrap: wrap; }
+.still #drops { position: relative; width: 100%; max-width: 640px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 24px; }
+.still #drops button { position: static; min-width: 0; border-radius: 14px; background: #2a1216; padding: 8px 2px; }
+@media (max-width: 800px) { .still .stick::before { background: rgb(8 3 4 / .84); inset: 0; } }
+.still .hint, .still .onward { display: none !important; }
+.still section:last-child { height: auto; }
+.acts a:not(.pill) { padding: 9px 0; }
+/* Small phones: shorter words so the grasshopper and the coins stay clear of the text */
+@media (max-width: 360px) { header { gap: 14px; } header .pill { padding: 0 16px; font-size: 15px; min-height: 44px; } }
+@media (max-width: 800px) and (max-height: 700px) and (orientation: portrait) {
+  body { font-size: 15.5px; line-height: 1.45; }
+  .stick { padding-top: 78px; padding-bottom: max(16px, env(safe-area-inset-bottom)); } .stick::before { inset: 30% 0 0; }
+  h1, h2 { font-size: 29px; } .copy p { margin-top: 8px; } .copy .fine { font-size: 13.5px; }
+  dl { margin-top: 10px; } dl div { padding: 5px 0; } dd { font-size: 24px; } #verdict { min-height: 3em; } .pill.big { min-height: 48px; padding: 0 24px; font-size: 16px; }
+}
+/* Phones on their side: little height, so everything is smaller and nothing is cut off */
+@media (max-height: 500px) and (orientation: landscape) {
+  body { font-size: 14px; line-height: 1.4; } header { padding-top: 10px; padding-bottom: 6px; } header .pill { min-height: 40px; font-size: 14px; padding: 0 16px; }
+  .stick { padding-top: 58px; padding-bottom: 10px; } h1, h2 { font-size: 27px; } .copy p { margin-top: 7px; } .copy .fine { font-size: 12.5px; } #verdict { min-height: 0; }
+  dl { margin-top: 8px; } dl div { padding: 3px 0; } dd { font-size: 21px; } .pill.big { min-height: 42px; padding: 0 20px; font-size: 15px; } #pools .copy { width: 33vw; }
+  #drops button { min-width: 44px; min-height: 44px; font-size: 0; } #drops b { font-size: 12px; }
+}

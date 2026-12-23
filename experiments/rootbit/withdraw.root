@@ -1,0 +1,14 @@
+program withdraw
+input shares:u64 out:u64
+account user signer
+account state mut owned kind:u64 authority:pubkey value:u64
+account mint mut
+account user_shares mut token
+account custody mut token
+account external mut token
+callee spl "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+pda state = ["vault", user.key]
+require shares > 0
+invoke(spl, [write(user_shares), write(mint), sign(user)], [u8(8), u64(shares)])
+invoke(spl, [write(custody), write(external), sign(state)], [u8(3), u64(out)])
+accept

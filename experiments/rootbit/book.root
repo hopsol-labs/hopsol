@@ -1,0 +1,17 @@
+program book
+error TooSmall = 20
+error CapReached = 21
+error Slippage = 22
+input amount:u64 min_shares:u64
+account user signer
+account state mut owned balance:u64 supply:u64 rate_sol:u64 rate_tok:u64 cap:u64
+let nav:u64 = muldiv(state.balance, state.rate_sol, state.rate_tok)
+let value:u64 = muldiv(amount, state.rate_sol, state.rate_tok)
+require value >= 1000000 else TooSmall
+require nav + value <= state.cap else CapReached
+let shares:u64 = muldiv(value, state.supply, nav)
+require shares >= 1000 else Slippage
+require shares >= min_shares else Slippage
+state.balance = state.balance + amount
+state.supply = state.supply + shares
+accept

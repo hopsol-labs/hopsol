@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>hopSOL: your SOL, hopping to better yield</title>
+  <meta name="description" content="Deposit SOL, get hopSOL. It sits in a strong Solana staking pool and moves only when moving is worth it." />
+  <meta property="og:title" content="hopSOL" />
+  <meta property="og:description" content="Your SOL, hopping to better yield." />
+  <meta property="og:image" content="/logo.png" />
+  <meta name="theme-color" content="#070304" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/src/site/site.css" />
+</head>
+<body>
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <div id="dark" aria-hidden="true"></div>
+  <header>
+    <a class="name" href="#top">hopSOL</a>
+    <nav aria-label="Page"><a href="#pools">Pools</a><a href="#rule">The rule</a><a href="#proof">Results</a><a href="#leave">Leaving</a><a href="#risks">Risks</a></nav>
+    <button id="sound" type="button" aria-pressed="false" aria-label="Sound"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="word">Sound</span></button>
+    <a class="pill" href="/app/">Open the app</a>
+  </header>
+  <main>
+    <section id="top"><div class="stick"><div class="copy">
+      <h1>Your SOL, hopping to better yield</h1>
+      <p>Deposit SOL and hold hopSOL. It rests in a strong Solana staking pool and leaps to a better one when the leap is worth it.</p>
+      <p class="fine hint">Scroll to follow the thread.</p>
+    </div></div></section>
+    <section id="pools"><div class="stick"><div class="copy">
+      <h2>Many pools, one thread</h2>
+      <p id="count"></p>
+      <p>Bigger coins pay more. Tap one to send the grasshopper there.</p>
+      <p id="verdict" role="status" aria-live="polite"></p>
+      <p class="fine">Average yearly yield over 30 days, from DefiLlama, <span id="asof"></span>.</p>
+    </div><div id="drops" role="group" aria-label="Staking pools"></div></div></section>
+    <section id="rule"><div class="stick"><div class="copy">
+      <h2>It leaps only when the landing pays</h2>
+      <p>Every hop costs a little. So the bot compares 30-day averages, checks the real swap price, and moves only if 90 days of extra yield is worth at least 1.5 times the cost.</p>
+      <p>Most days, it stays where it is.</p>
+    </div></div></section>
+    <section id="proof"><div class="stick"><div class="copy">
+      <h2>An honest look at the numbers</h2>
+      <dl><div><dt>hopSOL's rule</dt><dd>5.73%</dd></div><div><dt>Holding jitoSOL</dt><dd>5.21%</dd></div><div><dt>Holding INF, Sanctum's basket</dt><dd>5.74%</dd></div></dl>
+      <p>We replayed the rule on real yields from 21 March to 22 December 2026. It beat jitoSOL and matched INF, with one hop. We picked the pools knowing how they did, so treat this as a simulation, not a promise.</p>
+    </div></div></section>
+    <section id="leave"><div class="stick"><div class="copy">
+      <h2>Let go whenever you like</h2>
+      <p>Withdraw to SOL in one click. If the swap is unavailable, take your share of the staking tokens directly. Pausing hopSOL cannot stop you.</p>
+    </div></div></section>
+    <section id="risks"><div class="stick"><div class="copy">
+      <h2>Look before you leap</h2>
+      <p>hopSOL is not live yet, and its code has not been audited. A bug could lose your money, a hop can turn out badly, and the team can still upgrade the program.</p>
+      <p class="acts"><a class="pill big" href="/app/">Open the app</a><a href="/app/#risks">Read every risk</a></p>
+      <p class="fine onward"><span class="track" aria-hidden="true"><i></i></span>Keep scrolling to open the app</p>
+      <p class="fine">Not financial advice.</p>
+    </div></div></section>
+  </main>
+  <script type="module" src="/src/site/main.ts"></script>
+</body>
+</html>

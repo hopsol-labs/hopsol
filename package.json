@@ -1,0 +1,23 @@
+{
+  "name": "hopsol",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "scripts/build.sh",
+    "test": "bun test tests keeper",
+    "web": "bun run --cwd web dev",
+    "backtest": "bun keeper/backtest.ts"
+  },
+  "dependencies": {
+    "@solana/spl-token": "^0.4.15",
+    "@solana/web3.js": "1",
+    "litesvm": "1.6.5"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "typescript": "^7.1.2"
+  },
+  "workspaces": [
+    "web"
+  ]
+}

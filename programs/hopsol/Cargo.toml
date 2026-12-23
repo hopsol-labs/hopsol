@@ -1,0 +1,15 @@
+[package]
+name = "hopsol"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.84"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+pinocchio = { version = "=0.9.3", default-features = false }
+pinocchio-pubkey = "=0.3.0"
+
+[lints.rust]
+unexpected_cfgs = { level = "allow" }

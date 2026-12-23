@@ -1,0 +1,17 @@
+:root { --molten: linear-gradient(180deg, #dc2a22, #9d0b18); --molten-glow: inset 0 1px 0 rgb(255 196 170 / .55), inset 0 0 0 1px rgb(255 110 84 / .5), 0 0 22px rgb(255 36 24 / .38); --molten-lit: inset 0 1px 0 rgb(255 214 190 / .8), inset 0 0 0 1px rgb(255 140 110 / .85), 0 0 44px rgb(255 44 28 / .78); }
+#sound { display: inline-flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 4px; border: 0; background: none; color: inherit; font: inherit; font-size: 16px; cursor: pointer; }
+.bars { display: flex; align-items: center; gap: 3px; height: 16px; }
+.bars i { width: 2px; height: 100%; border-radius: 2px; background: currentColor; scale: 1 .2; transition: scale .3s; }
+#sound[aria-pressed="true"] { color: #fff; } #sound[aria-pressed="true"] i { background: #ff5a44; animation: bar 1s ease-in-out infinite alternate; }
+.bars i:nth-child(2) { animation-duration: .7s !important; } .bars i:nth-child(3) { animation-duration: 1.2s !important; } .bars i:nth-child(4) { animation-duration: .85s !important; }
+@keyframes bar { from { scale: 1 .25; } to { scale: 1 1; } }
+@media (max-width: 800px) { #sound .word { display: none; } #sound { min-width: 46px; justify-content: center; } }
+/* The pointer */
+.dot, .ring { position: fixed; z-index: 9; left: 0; top: 0; pointer-events: none; border-radius: 50%; opacity: 0; transition: opacity .3s, width .25s, height .25s, margin .25s, background .25s; }
+.dot { width: 5px; height: 5px; margin: -2.5px; background: #fff; }
+.ring { width: 30px; height: 30px; margin: -15px; border: 1px solid rgb(255 255 255 / .75); }
+.ring.over { width: 58px; height: 58px; margin: -29px; background: rgb(255 60 44 / .16); border-color: #ff6a55; } .ring.down { width: 22px; height: 22px; margin: -11px; }
+.pointer .dot, .pointer .ring { opacity: 1; } .pointer, .pointer * { cursor: none !important; }
+.pointer input { cursor: text !important; }
+/* An open dialog sits above everything, our pointer included, so the normal one comes back. */
+.pointer:has(dialog[open]), .pointer:has(dialog[open]) * { cursor: auto !important; } .pointer:has(dialog[open]) :is(.dot, .ring) { opacity: 0; }
