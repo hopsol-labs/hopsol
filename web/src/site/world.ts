@@ -1,14 +1,12 @@
 import * as THREE from "three";
+import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { THREAD } from "../yields";
 import { aura, ember } from "./aura";
 import { NOISE } from "./glsl";
 import { grasshopper } from "./grasshopper";
-import { Clean, Fluid, Lens } from "./lens";
+import { Fluid, Glass } from "./lens";
+import { LITE } from "./lite";
 
 const V = (x: number, y: number, z = 0) => new THREE.Vector3(x, y, z);
 const lerp = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp;
@@ -28,27 +26,36 @@ const MOODS = [
 ];
 
 export class World {
-  private r: THREE.WebGLRenderer; private composer: EffectComposer | null = null; private lens: Lens | null = null; private fluid = new Fluid();
+  private r: THREE.WebGLRenderer; private fluid = new Fluid(); private glass!: Glass;
   private scene = new THREE.Scene(); private cam = new THREE.PerspectiveCamera(34, 1, 0.1, 900);
   private u = { uTime: { value: 0 }, uBase: { value: new THREE.Color() }, uGlow: { value: new THREE.Color() }, uImpact: { value: -1 }, uPixel: { value: 1 }, uAspect: { value: 1 }, uCam: { value: V(0, 0) }, uRush: { value: V(0, 0) }, uWarp: { value: 0 }, uVoid: { value: 0 }, uAura: { value: 1 }, uHold: { value: V(0, 0) } };
-  private small = innerWidth <= 800; private hopper = grasshopper(this.small, ember(this.u)); private glowing: (t: number, air: number, spread: number) => void;
+  private small = LITE; private hopper!: ReturnType<typeof grasshopper>; private pictures = new THREE.LoadingManager(); private glowing!: (t: number, air: number, spread: number) => void;
   private coins: THREE.Group[] = []; private lift = Array(N).fill(0) as number[]; private over = -1; private goalSize = Array(N).fill(0.4) as number[];
   private rocks: { mesh: THREE.InstancedMesh; list: { p: THREE.Vector3; s: THREE.Vector3; ax: THREE.Vector3; w: number }[] }[] = [];
   private star = new THREE.Group(); private tail!: THREE.Mesh; private arc!: THREE.Mesh; private sky = new THREE.Group(); private home: THREE.Object3D[] = []; private eclipse: THREE.Object3D[] = [];
   private key = new THREE.DirectionalLight("#ffe9dc", 1.9); private back = new THREE.DirectionalLight("#ff2a22", 7); private side = new THREE.DirectionalLight("#ff5a3c", 2.6); private lamp = new THREE.PointLight("#ff1c14", 42, 16, 1.7); private cool = new THREE.DirectionalLight("#8fa4ff", 0.5);
-  private t = 0; private w = 1; private h = 1; private narrow = false; private quality = 2; private slow = 0; private seen = 0;
+  private t = 0; private w = 1; private h = 1; private narrow = false; private sharp = 1; private slow = 0; private seen = 0;
   private seat = 0; private arcSeat = -1; private from = 0; private leap = 1; private mouse = V(0, 0); private drift = V(0, 0); private last = V(0, 0); private lastP = 0; private spread = 0.8;
 
-  constructor(canvas: HTMLCanvasElement) {
-    this.r = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
-    this.r.toneMapping = THREE.ACESFilmicToneMapping; this.r.toneMappingExposure = 1.05;
-    const pm = new THREE.PMREMGenerator(this.r); this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); this.scene.environmentIntensity = 0.17;
-    this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFSoftShadowMap; this.key.castShadow = true;
+  /** `later` builds nothing yet: use World.open, which does it in small steps so the page never stands still. */
+  constructor(canvas: HTMLCanvasElement, later = false) {
+    this.r = new THREE.WebGLRenderer({ canvas, antialias: false, stencil: false, depth: false, powerPreference: "high-performance" });
+    this.r.toneMapping = THREE.ACESFilmicToneMapping; this.r.toneMappingExposure = 1.05; this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.glass = new Glass(this.fluid, this.u, this.small ? 2 : 4); if (!later) for (const _ of this.parts());
+  }
+  /** Builds the scene piece by piece, waits for logos and shaders, and draws every chapter once, so that nothing is left to do for the first time while someone scrolls. */
+  static async open(canvas: HTMLCanvasElement, w: number, h: number, before: (world: World) => void) {
+    const world = new World(canvas, true), breathe = () => new Promise((ok) => setTimeout(ok)); const logos = new Promise<void>((ok) => { world.pictures.onLoad = ok; setTimeout(ok, 4000); });
+    for (const _ of world.parts()) await breathe(); before(world); world.resize(w, h); await logos; await world.glass.prepare(world.r, world.scene, world.cam);
+    for (const p of [0.5, 1, 1.5, 2, 2.6, 3, 3.6, 4, 4.4, 4.8, 5, 0, 0]) { world.render(p, 1 / 60); await breathe(); } world.seen = 0; world.slow = 0; return world;
+  }
+  private *parts() {
+    this.hopper = grasshopper(this.small, ember(this.u)); yield;
+    const pm = new THREE.PMREMGenerator(this.r); this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose(); this.scene.environmentIntensity = 0.17; this.key.castShadow = true;
     const sc = this.key.shadow; sc.mapSize.setScalar(this.small ? 1024 : 2048); sc.bias = -0.0006; sc.normalBias = 0.006; sc.radius = 4; Object.assign(sc.camera, { left: -2.3, right: 2.3, top: 2.3, bottom: -2.3, near: 1, far: 20 }); sc.camera.updateProjectionMatrix();
     for (const l of [this.key, this.back, this.side, this.cool]) this.scene.add(l, l.target);
-    this.scene.add(this.lamp, this.hopper.root);
-    this.glowing = aura(this.hopper, this.u, this.shader.bind(this), this.small);
-    this.space(); this.threads(); this.pools(); this.bodies(); this.asteroids(); this.sol(); this.dust();
+    this.scene.add(this.lamp, this.hopper.root); yield;
+    this.glowing = aura(this.hopper, this.u, this.shader.bind(this), this.small); this.space(); yield; this.threads(); yield; this.pools(); yield; this.bodies(); yield; this.asteroids(); yield; this.sol(); this.dust();
   }
   private shader(vs: string, fs: string, extra: Partial<THREE.ShaderMaterialParameters> = {}, own: Record<string, THREE.IUniform> = {}) {
     const head = `uniform float uTime, uAura; uniform vec3 uBase, uGlow; ${NOISE}`;
@@ -61,7 +68,8 @@ export class World {
       `varying vec2 q; uniform float uAspect, uVoid; uniform vec3 uCam; void main(){ vec2 p = (q-.5)*vec2(uAspect,1.); vec3 s = vec3(p*1.5 + uCam.xy*.05, uCam.x*.03 + uTime*.012);
        float w = fbm(s*1.3 + 4.), g = fbm(s*vec3(1.2,2.,1.) + w*1.8), cloud = smoothstep(.32,.9,g); vec2 a = (q - vec2(uAspect > 1. ? .66 : .5, uAspect > 1. ? .5 : .68))*vec2(uAspect > 1. ? 1.15 : .8, 1.); float aim = exp(-2.6*length(a));
        vec3 c = uBase*.8 + uGlow*(cloud*(.1+.95*aim) + aim*aim*.55); c *= 1.-.82*uVoid; gl_FragColor = vec4(c + (h3(vec3(gl_FragCoord.xy, 1.))-.5)*.008, 1.); }`, { depthWrite: false, depthTest: false }));
-    m.frustumCulled = false; m.renderOrder = -20; this.scene.add(m);
+    m.frustumCulled = false; m.renderOrder = -20; m.layers.set(1); this.scene.add(m);
+    const show = new THREE.Mesh(m.geometry, new THREE.ShaderMaterial({ vertexShader: `varying vec2 q; void main(){ q = uv; gl_Position = vec4(position.xy, .9999, 1.); }`, fragmentShader: `varying vec2 q; uniform sampler2D t; void main(){ gl_FragColor = vec4(texture2D(t,q).rgb, 1.); }`, uniforms: { t: { value: this.glass.smoke.texture } }, depthWrite: false, depthTest: false })); show.frustumCulled = false; show.renderOrder = -20; this.scene.add(show);
     const n = this.small ? 700 : 1500, a = new Float32Array(n * 3), k = new Float32Array(n);
     for (let i = 0; i < n; i++) { a.set([(Math.random() - 0.5) * 300, (Math.random() - 0.5) * 220, -70 - Math.random() * 60], i * 3); k[i] = Math.random(); }
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(a, 3)); g.setAttribute("s", new THREE.BufferAttribute(k, 1));
@@ -85,18 +93,18 @@ export class World {
   }
   private threads() {
     const line: THREE.Vector3[] = []; for (let x = -26; x <= 72; x += 0.8) line.push(V(x, vy(x), vz(x)));
-    this.molten(line, this.small ? 900 : 1500);
+    this.molten(line, this.small ? 760 : 1500);
     this.molten([V(24, -8.5, -6), V(33, -1.6, -1.4), V(38.5, 1.75, -0.1), V(PERCH.x, PERCH.y, 0), V(45.8, 6.7, 0), V(51, 11, -0.6), V(62, 21, -4)], 500);
     this.arc = new THREE.Mesh(new THREE.BufferGeometry(), this.shader(`varying vec2 q; void main(){ q = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`, `varying vec2 q; void main(){ if (fract(q.x*90. - uTime*.8) > .4) discard; gl_FragColor = vec4(vec3(.82,1.,.72)*1.2, 1.); }`)); this.scene.add(this.arc);
   }
 
   /** The real token logos, struck as thick coins. */
   private pools() {
-    const R0 = 0.93, prof = [[R0, -0.09], [R0, -0.12], [0.96, -0.135], [0.995, -0.11], [1.01, -0.05], [1.01, 0.05], [0.995, 0.11], [0.96, 0.135], [R0, 0.12], [R0, 0.09]].map(([x, y]) => new THREE.Vector2(x, y)), rim = new THREE.LatheGeometry(prof, 96).rotateX(Math.PI / 2), face = new THREE.CircleGeometry(R0 + 0.005, 72), load = new THREE.TextureLoader();
-    const metal = new THREE.MeshPhysicalMaterial({ color: "#b9a9ab", metalness: 1, roughness: 0.24, envMapIntensity: 3.2, clearcoat: 0.6 });
+    const R0 = 0.93, prof = [[R0, -0.09], [R0, -0.12], [0.96, -0.135], [0.995, -0.11], [1.01, -0.05], [1.01, 0.05], [0.995, 0.11], [0.96, 0.135], [R0, 0.12], [R0, 0.09]].map(([x, y]) => new THREE.Vector2(x, y)), rim = new THREE.LatheGeometry(prof, 96).rotateX(Math.PI / 2), face = new THREE.CircleGeometry(R0 + 0.005, 72), load = new THREE.TextureLoader(this.pictures);
+    const metal = new THREE.MeshPhysicalMaterial({ color: "#b9a9ab", metalness: 1, roughness: 0.24, envMapIntensity: 3.2, clearcoat: this.small ? 0 : 0.6 });
     THREAD.forEach((p) => {
-      const g = new THREE.Group(), map = load.load(`/pools/${p.symbol}.png`); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-      const m = new THREE.MeshPhysicalMaterial({ map, emissiveMap: map, emissive: "#ffffff", emissiveIntensity: 0.5, roughness: 0.32, metalness: 0.15, clearcoat: 1, clearcoatRoughness: 0.12, envMapIntensity: 1.6 });
+      const g = new THREE.Group(), map = load.load(`/pools/${p.symbol}.webp`); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
+      const m = new THREE.MeshPhysicalMaterial({ map, emissiveMap: map, emissive: "#ffffff", emissiveIntensity: 0.5, roughness: 0.32, metalness: 0.15, clearcoat: this.small ? 0 : 1, clearcoatRoughness: 0.12, envMapIntensity: 1.6 });
       const front = new THREE.Mesh(face, m), rear = new THREE.Mesh(face, m); front.position.z = 0.1; rear.position.z = -0.1; rear.rotation.y = Math.PI;
       const glow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.shader(`varying vec2 q; void main(){ q = uv*2.-1.; vec4 mv = modelViewMatrix*vec4(0.,0.,0.,1.); float s = length(modelMatrix[0].xyz); mv.xy += position.xy*4.2*s; mv.z -= .5; gl_Position = projectionMatrix*mv; }`,
         `varying vec2 q; uniform float uLit; void main(){ float r = length(q)*2.1; gl_FragColor = vec4(heat(.3+.2*uLit)*(exp(-abs(r-1.)*7.)*.8 + exp(-max(r-1.,0.)*2.6)*.35)*(.35+1.5*uLit)*smoothstep(2.1,1.4,r), 1.); }`, ADD, { uLit: { value: 0 } }));
@@ -115,14 +123,20 @@ export class World {
     const e = V(LAND - (this.small ? 5.4 : 10.2), vy(LAND) + (this.small ? 4.2 : 6.6), -24), sun = V(-0.6, 0.7, -0.3);
     put(new THREE.Mesh(new THREE.SphereGeometry(4.6, 96, 64), new THREE.MeshBasicMaterial({ color: "#030001" })), e, this.eclipse); put(this.air(4.6, 0.08, "#ff2418", 1.7, sun, new THREE.SphereGeometry(13, 48, 32), true), e, this.eclipse);
     // the end: a dark world at red dawn. Your SOL lands on it and the ground lights up.
-    const cap = (r: number) => new THREE.SphereGeometry(r, 300, 160, 0, Math.PI * 2, 0, 0.42), east = V(0.25, 0.2, -1), c = V(HOME.x, HOME.y - R, HOME.z), air = (reach: number, col: string, k: number) => this.air(R, reach, col, k, east, new THREE.SphereGeometry(R * 1.05, 160, 120, 0, Math.PI * 2, 0, 1.2));
+    const cap = (r: number) => new THREE.SphereGeometry(r, 200, 110, 0, Math.PI * 2, 0, 0.42), east = V(0.25, 0.2, -1), c = V(HOME.x, HOME.y - R, HOME.z), air = (reach: number, col: string, k: number) => this.air(R, reach, col, k, east, new THREE.SphereGeometry(R * 1.05, 96, 90, 0, Math.PI * 2, 0, 1.2));
     put(new THREE.Mesh(cap(R), this.shader(`varying vec3 o, n, e; void main(){ o = normalize(position); n = normalize(normal); vec4 w = modelMatrix*vec4(position,1.); e = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix*viewMatrix*w; }`,
-      `varying vec3 o, n, e; uniform float uImpact; float hgt(vec3 p){ return fbm(p) + .35*fbm(p*4.3); }
-       void main(){ vec3 p = o*70., N = normalize(n); float h = hgt(p), dx = hgt(p+vec3(.03,0.,0.))-h, dz = hgt(p+vec3(0.,0.,.03))-h; N = normalize(N - vec3(dx,0.,dz)*7.); float g = length(o.xz*300.), d = max(dot(N, normalize(vec3(.22,.12,-1.))),0.);
+      `varying vec3 o, n, e; uniform float uImpact; uniform sampler2D tGround; float hgt(vec2 p){ return texture2D(tGround, p/.24 + .5).r; }
+       void main(){ vec3 N = normalize(n); float h = hgt(o.xz), dx = hgt(o.xz+vec2(.00043,0.))-h, dz = hgt(o.xz+vec2(0.,.00043))-h; N = normalize(N - vec3(dx,0.,dz)*7.); float g = length(o.xz*300.), d = max(dot(N, normalize(vec3(.22,.12,-1.))),0.);
        vec3 col = mix(vec3(.02,.014,.018), vec3(.09,.06,.065), h)*(.25+2.*d*vec3(1.,.3,.2)); float hit = step(0.,uImpact), front = smoothstep(uImpact*34., uImpact*34.-7., g), crack = smoothstep(.05,.0,abs(fract(h*3.2)-.5));
-       col += heat(.3+.7*exp(-g*.12))*crack*front*hit*exp(-g*.07)*2.6 + vec3(1.,.1,.05)*exp(-g*.2)*hit*.9 + heat(.6)*hit*exp(-.8*(g - fract(uTime*.16)*34.)*(g - fract(uTime*.16)*34.))*exp(-g*.1)*.9; col += vec3(1.,.06,.05)*pow(1.-max(dot(normalize(n),e),0.),6.)*.22; gl_FragColor = vec4(col, 1.); }`)), c, this.home);
+       col += heat(.3+.7*exp(-g*.12))*crack*front*hit*exp(-g*.07)*2.6 + vec3(1.,.1,.05)*exp(-g*.2)*hit*.9 + heat(.6)*hit*exp(-.8*(g - fract(uTime*.16)*34.)*(g - fract(uTime*.16)*34.))*exp(-g*.1)*.9; col += vec3(1.,.06,.05)*pow(1.-max(dot(normalize(n),e),0.),6.)*.22; gl_FragColor = vec4(col, 1.); }`, {}, { tGround: { value: this.ground() } })), c, this.home);
     put(air(0.0011, "#ffb08a", 1.6), c, this.home); put(air(0.0042, "#ff2a1c", 0.7), c, this.home); put(air(0.013, "#c01030", 0.35), c, this.home);
     this.home.push(this.flare(V(HOME.x + 26, HOME.y - 8.5, -118), 70, "#ff5a30", 1));
+  }
+  /** The dark world's hills never change, so they are worked out once instead of for every pixel of every frame. */
+  private ground() {
+    const n = this.small ? 1024 : 2048, t = new THREE.WebGLRenderTarget(n, n, { type: THREE.HalfFloatType, format: THREE.RedFormat, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.MirroredRepeatWrapping, wrapT: THREE.MirroredRepeatWrapping, anisotropy: 8 });
+    const q = new FullScreenQuad(new THREE.ShaderMaterial({ vertexShader: `varying vec2 q; void main(){ q = uv; gl_Position = vec4(position.xy, 0., 1.); }`, fragmentShader: `varying vec2 q; ${NOISE} void main(){ vec2 a = (q-.5)*.24; vec3 p = vec3(a.x, sqrt(1.-dot(a,a)), a.y)*70.; gl_FragColor = vec4(fbm(p) + .35*fbm(p*4.3), 0., 0., 1.); }`, depthTest: false }));
+    this.r.setRenderTarget(t); q.render(this.r); this.r.setRenderTarget(null); q.material.dispose(); q.dispose(); return t.texture;
   }
   private flare(p: THREE.Vector3, size: number, colour: string, k: number) { // light with a long thin streak
     const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.shader(`varying vec2 q; void main(){ q = uv*2.-1.; vec4 mv = modelViewMatrix*vec4(0.,0.,0.,1.); mv.xy += position.xy*${size.toFixed(1)}; gl_Position = projectionMatrix*mv; }`,
@@ -131,13 +145,14 @@ export class World {
   }
 
   private asteroids() {
+    let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, dir = () => { const z = rnd() * 2 - 1, a = rnd() * 6.2832, k = Math.sqrt(1 - z * z); return V(k * Math.cos(a), k * Math.sin(a), z); }; // the same rocks every time, so the first picture fits
     const nz = (x: number, y: number, z: number) => Math.sin(x * 1.7 + 2 * Math.sin(y * 1.3)) * Math.sin(y * 2.1 + 1.4 * Math.sin(z * 1.9)) * Math.sin(z * 1.5 + 1.8 * Math.sin(x * 1.1));
     const el = document.createElement("canvas"); el.width = el.height = 512; const c = el.getContext("2d")!; c.fillStyle = "#808080"; c.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 5200; i++) { const v = Math.floor(40 + Math.random() * 180), r = 0.6 + 9 * Math.random() ** 5; c.fillStyle = `rgba(${v},${v},${v},.4)`; c.beginPath(); c.arc(Math.random() * 512, Math.random() * 512, r, 0, 7); c.fill(); }
+    for (let i = 0; i < 5200; i++) { const v = Math.floor(40 + rnd() * 180), r = 0.6 + 9 * rnd() ** 5; c.fillStyle = `rgba(${v},${v},${v},.4)`; c.beginPath(); c.arc(rnd() * 512, rnd() * 512, r, 0, 7); c.fill(); }
     const tex = new THREE.CanvasTexture(el); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(3, 2);
     const mat = new THREE.MeshStandardMaterial({ color: "#6a6266", map: tex, roughness: 0.95, bumpMap: tex, bumpScale: 5, envMapIntensity: 0.5 });
     for (let kind = 0; kind < 3; kind++) {
-      const g = new THREE.SphereGeometry(1, this.small ? 40 : 72, this.small ? 28 : 52), p = g.attributes.position!, v = new THREE.Vector3(), cuts = Array.from({ length: 11 }, () => [new THREE.Vector3().randomDirection(), 0.72 + Math.random() * 0.24] as const);
+      const g = new THREE.SphereGeometry(1, this.small ? 30 : 72, this.small ? 20 : 52), p = g.attributes.position!, v = new THREE.Vector3(), cuts = Array.from({ length: 11 }, () => [dir(), 0.72 + rnd() * 0.24] as const);
       for (let i = 0; i < p.count; i++) { // broken rock: a lump with flat faces knocked off it
         v.fromBufferAttribute(p, i).normalize(); const s = kind * 5 + 1; let r = 1.05 + 0.12 * nz(v.x * 1.4 + s, v.y * 1.4, v.z * 1.4 + s);
         for (const [d, h] of cuts) { const k = v.dot(d); if (k > 0) r = Math.min(r, h / k); }
@@ -145,11 +160,11 @@ export class World {
       }
       g.computeVertexNormals();
       const list: { p: THREE.Vector3; s: THREE.Vector3; ax: THREE.Vector3; w: number }[] = Array.from({ length: this.small ? 40 : 70 }, () => {
-        const x = -14 + Math.random() * 76, far = Math.random(), z = -3.5 - far * 16, off = (Math.random() - 0.5) * (14 + far * 18), s = (0.1 + 0.8 * Math.random() ** 3) * (0.7 + far);
-        return { p: V(x, vy(x) + off, z), s: V(s, s * (0.75 + Math.random() * 0.4), s), ax: new THREE.Vector3().randomDirection(), w: (Math.random() - 0.5) * 0.35, off };
+        const x = -14 + rnd() * 76, far = rnd(), z = -3.5 - far * 16, off = (rnd() - 0.5) * (14 + far * 18), s = (0.1 + 0.8 * rnd() ** 3) * (0.7 + far);
+        return { p: V(x, vy(x) + off, z), s: V(s, s * (0.75 + rnd() * 0.4), s), ax: dir(), w: (rnd() - 0.5) * 0.35, off };
       }).filter((q) => (q.off < 0 ? q.off < -2.6 : q.off > 4.5) && ![0, LAND, REST].some((x) => Math.abs(q.p.x - x) < 5 && Math.abs(q.off) < 6) && !(q.p.x > 6 && q.p.x < 30 && q.s.x > 0.5));
       // the opening: a broken ring of rock around the grasshopper, lit by it
-      for (let i = 0; i < 5; i++) { const a = ((i * 3 + kind) / 15) * Math.PI * 2 + 0.2, d = 3.3 + 0.7 * Math.sin(i * 7.7 + kind * 3), s = 0.34 + 0.3 * Math.abs(Math.sin(i * 5.1 + kind * 2.3)); if (Math.cos(a) < -0.45 && Math.sin(a) > -0.3) continue; list.push({ p: V(Math.cos(a) * d * 1.1, Math.sin(a) * d - 0.1, -1.7 - 1.2 * Math.abs(Math.sin(i * 3.3))), s: V(s, s * 0.86, s), ax: new THREE.Vector3().randomDirection(), w: 0.1 * (i % 2 ? 1 : -1) }); }
+      for (let i = 0; i < 5; i++) { const a = ((i * 3 + kind) / 15) * Math.PI * 2 + 0.2, d = 3.3 + 0.7 * Math.sin(i * 7.7 + kind * 3), s = 0.34 + 0.3 * Math.abs(Math.sin(i * 5.1 + kind * 2.3)); if (Math.cos(a) < -0.45 && Math.sin(a) > -0.3) continue; list.push({ p: V(Math.cos(a) * d * 1.1, Math.sin(a) * d - 0.1, -1.7 - 1.2 * Math.abs(Math.sin(i * 3.3))), s: V(s, s * 0.86, s), ax: dir(), w: 0.1 * (i % 2 ? 1 : -1) }); }
       const mesh = new THREE.InstancedMesh(g, mat, list.length); mesh.frustumCulled = false; this.rocks.push({ mesh, list }); this.scene.add(mesh);
     }
   }
@@ -188,20 +203,18 @@ export class World {
   look(x: number, y: number) { this.mouse.set(x, y, 0); this.fluid.point(x + 0.5, 0.5 - y); }
   /** The same for a finger, which is mostly here to scroll: the glass follows it, the camera only leans sideways. */
   touch(x: number, y: number, down: boolean) { this.mouse.set(x * 0.5, 0, 0); if (down) this.fluid.press(x + 0.5, 0.5 - y); else this.fluid.point(x + 0.5, 0.5 - y); }
-  resize(w: number, h: number) { this.w = w; this.h = h; this.narrow = w <= 800; this.build(); }
+  /** 0 to 1: how much the lower part dims for words lying on it. */
+  set shade(k: number) { this.glass.shade.value = this.narrow ? k : 0; } get shade() { return this.glass.shade.value; }
+  resize(w: number, h: number) { this.w = w; this.h = h; this.narrow = w <= 800 || w < h * 0.85; this.build(); }
+  /** Sharp, within a budget of pixels that this kind of device can fill 60 times a second. */
   private build() {
-    const { w, h } = this, dpr = Math.min(devicePixelRatio, this.quality > 1 ? 1.5 : 1);
-    this.r.setPixelRatio(dpr); this.r.setSize(w, h, false); this.u.uPixel.value = dpr * Math.max(0.8, h / 900); this.u.uAspect.value = this.cam.aspect = w / h; this.fluid.resize(w / h);
-    this.composer?.passes.forEach((x) => x.dispose()); this.composer?.dispose(); this.composer = this.lens = null;
-    if (!this.quality) return; // slow machine: plain picture, same story
-    const c = new EffectComposer(this.r, new THREE.WebGLRenderTarget(w * dpr, h * dpr, { type: THREE.HalfFloatType, samples: this.narrow ? 2 : 4 }));
-    const bloom = new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), 0.34, 0.7, 0.95); this.lens = new Lens(this.fluid.flow, bloom.renderTargetsVertical[3]!.texture, this.u);
-    c.addPass(new RenderPass(this.scene, this.cam)); c.addPass(new Clean()); c.addPass(bloom); c.addPass(this.lens); c.addPass(new OutputPass()); this.composer = c;
+    const { w, h } = this, k = Math.max(0.7, Math.min(devicePixelRatio, 2, Math.sqrt((this.small ? 1.5e6 : 2.6e6) / (w * h))) * this.sharp);
+    this.r.setPixelRatio(k); this.r.setSize(w, h, false); this.glass.size(Math.round(w * k), Math.round(h * k)); this.u.uPixel.value = k * Math.max(0.8, h / 900); this.u.uAspect.value = this.cam.aspect = w / h; this.fluid.resize(w / h);
   }
-  /** Steps down once or twice if this device cannot keep up. */
+  /** A little less sharp, step by step, while this device cannot keep up. 30 a second is fine: phones saving power stop there. */
   private watch(dt: number) {
-    if (!this.quality || ++this.seen < 60) return; this.slow = lerp(this.slow, dt, 0.03);
-    if (this.seen > 180 && this.slow > 1 / 38) { this.quality--; this.seen = 0; this.slow = 0; this.build(); }
+    if (++this.seen < 30) return; this.slow = lerp(this.slow || dt, dt, 0.05);
+    if (this.seen > 90 && this.slow > 1 / 27 && this.sharp > 0.5) { this.sharp *= 0.8; this.seen = 0; this.slow = 0; this.build(); }
   }
   spots() {
     const at = (d: THREE.Object3D, k: number) => { const v = d.position.clone(); v.y += d.scale.x * k; v.project(this.cam); return { x: ((v.x + 1) / 2) * this.w, y: ((1 - v.y) / 2) * this.h }; };
@@ -276,6 +289,6 @@ export class World {
     this.cam.position.copy(eye); this.cam.lookAt(at); this.cam.updateMatrixWorld(); u.uCam.value.copy(eye); this.sky.position.copy(eye).multiplyScalar(0.94);
     const rush = eye.clone().sub(this.last).multiplyScalar(this.last.lengthSq() ? 0.075 / Math.max(dt, 0.004) : 0).clampLength(0, 3.4); this.last.copy(eye); u.uRush.value.lerp(rush, 1 - Math.exp(-dt * 8));
     const l = g.position; this.key.position.copy(l).add(V(3.5, 5.5, 7)); this.back.position.copy(l).add(V(-5, 2.5, -4)); this.side.position.copy(l).add(V(5, -2.5, -3)); this.cool.position.copy(l).add(V(-3, 5, 5)); for (const x of [this.key, this.back, this.side, this.cool]) x.target.position.copy(l); this.lamp.position.copy(l).add(V(-0.3, 0.1, -1.1));
-    if (this.composer) { this.fluid.step(this.r, dt); const f = h.p.clone().project(this.cam); (this.lens!.m.uniforms.uFocus!.value as THREE.Vector2).set(clamp(f.x / 2 + 0.5, 0.2, 0.8), clamp(f.y / 2 + 0.5, 0.2, 0.8)); this.composer.render(dt); } else this.r.render(this.scene, this.cam);
+    const f = h.p.clone().project(this.cam); this.glass.focus.set(clamp(f.x / 2 + 0.5, 0.2, 0.8), clamp(f.y / 2 + 0.5, 0.2, 0.8)); this.glass.render(this.r, this.scene, this.cam, dt);
   }
 }

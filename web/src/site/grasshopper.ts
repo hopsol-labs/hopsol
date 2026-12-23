@@ -121,7 +121,7 @@ function facets() {
 
 export function grasshopper(light = false, ember: (m: THREE.Material) => void = () => {}) {
   const k = light ? 0.6 : 1, n = (x: number) => Math.round(x * k), rough = grain();
-  const skin = (o: THREE.MeshPhysicalMaterialParameters) => { const m = new THREE.MeshPhysicalMaterial({ roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.38, sheen: 0.35, sheenRoughness: 0.5, sheenColor: new THREE.Color("#ffc873"), envMapIntensity: 1.2, ...o }); ember(m); return m; };
+  const skin = (o: THREE.MeshPhysicalMaterialParameters) => { const m = new THREE.MeshPhysicalMaterial({ roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.38, sheen: 0.35, sheenRoughness: 0.5, sheenColor: new THREE.Color("#ffc873"), envMapIntensity: 1.2, ...o, ...(light ? { clearcoat: 0, sheen: 0 } : {}) }); ember(m); return m; };
   const leg = skin({ map: legSkin(true, false), bumpMap: legSkin(false, false), bumpScale: 0.7 }), thigh = skin({ map: legSkin(true, true), bumpMap: legSkin(false, true), bumpScale: 2.2 });
   const horn = skin({ color: "#3a200e", roughness: 0.38, clearcoat: 0.6 }), shield = skin({ vertexColors: true, bumpMap: rough, bumpScale: 1.6, roughness: 0.55 }), face = skin({ vertexColors: true, bumpMap: rough, bumpScale: 0.7, roughness: 0.42, clearcoat: 0.5 });
   const whisker = skin({ color: "#b5742f", roughness: 0.4 });

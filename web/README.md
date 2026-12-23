@@ -9,7 +9,7 @@ The scroll story at `/` and the deposit app at `/app`. Vite, three.js and React,
 - `functions`: passes RPC calls on, so visitors never see the key.
 - `studio`: films the scene for posts.
 
-It respects reduced motion, steps down on slow devices and shows a still picture where 3D is missing.
+It respects reduced motion, lowers its sharpness on slow devices and shows a still picture where 3D is missing.
 
     bun install && bun run dev
 
@@ -17,7 +17,11 @@ Set `RPC_UPSTREAM` in `.env.local` for your own RPC address. Never put a key in 
 
 ## Phones
 
-Touch screens and narrow windows don't run the 3D scene. They show 81 pictures taken from it, picked by scroll position, with one small shader for the glass effect (`src/site/film.ts`). Nothing is drawn while nothing moves. After changing the scene, take the pictures again:
+Touch screens get the same live scene with simpler materials and plainer words (`src/site/lite.ts`). They open on a picture, `public/first.webp`, and the scene fades in over it once every shader is ready, so nothing is compiled while someone scrolls. The picture is as sharp as the device can draw smoothly: `watch` in `world.ts` lowers it a step only when frames come late.
+
+After changing the opening scene, take the picture again:
 
     bunx vite --port 5179
-    PUPPETEER_FROM=<a folder with puppeteer-core>/x.js node studio/frames.mjs
+    PUPPETEER_FROM=<a folder with puppeteer-core>/x.js node studio/first.mjs
+
+`src/site/lens.ts` holds everything between the scene and the screen. Keep it to one full size pass.

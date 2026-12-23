@@ -1,0 +1,3 @@
+<!doctype html><meta name="viewport" content="width=device-width"><style>body{margin:0;background:#000}canvas{position:fixed;inset:0;width:100%;height:100%}</style><canvas id="scene"></canvas><script type="module">
+import { World } from "/src/site/world.ts"; const c = document.querySelector("canvas"), w = await World.open(c, innerWidth, innerHeight, () => {}); w.watch = () => {}; w.shade = 1; w.r.setPixelRatio(3); w.r.setSize(innerWidth, innerHeight, false); w.glass.size(c.width, c.height);
+for (let i = 0; i < 6; i++) w.render(0, 1 / 60); window.out = c.toDataURL("image/webp", 0.8);</script>

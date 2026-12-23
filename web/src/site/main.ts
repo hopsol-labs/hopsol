@@ -2,8 +2,8 @@ import { FOUND, POOLS } from "../../../sdk/pools";
 import { decide } from "../../../keeper/strategy";
 import { THREAD, freshYields, savedYields, type Yields } from "../yields";
 import { cursor, stir } from "./cursor";
-import { LITE, play } from "./film";
 import { sound } from "./sound";
+import { LITE, firstPicture } from "./lite";
 import type { World } from "./world";
 
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
@@ -22,7 +22,7 @@ const buttons = (LITE ? [] : THREAD).map((p, i) => {
   return b;
 });
 function choose(symbol: string, byHand = false) {
-  if (LITE) return; // phones show no list of pools
+  if (LITE) return world?.sit(THREAD.findIndex((p) => p.symbol === symbol), false); // phones show no list of pools
   at = symbol;
   const apys = Object.fromEntries(THREAD.map((p) => [p.symbol, yields.apy[p.symbol] ?? null]));
   const d = decide(symbol, apys, COST), best = top();
@@ -76,6 +76,12 @@ function paint(p: number) {
   $("#drops").style.opacity = String(o); $("#drops").style.visibility = o < 0.01 ? "hidden" : "visible";
 }
 
+/** Phones: the words of a chapter fade in place, and the scene dims a little underneath them. Styles change only when the chapter does. */
+let near = -2;
+function chapter(p: number, w: World) {
+  const i = Math.round(p), d = Math.abs(p - i), n = d < 0.2 ? i : -1; w.shade = 1 - clamp((d - 0.1) / 0.22);
+  if (n !== near) { near = n; sections.forEach((s, k) => s.classList.toggle("on", k === n)); }
+}
 /** Headings come in letter by letter. Screen readers still get the whole line. */
 function letters() {
   copies.forEach((c) => {
@@ -84,16 +90,6 @@ function letters() {
     h.replaceChildren(...text.split(" ").flatMap((word, i) => { const w = document.createElement("span"); w.className = "w"; w.ariaHidden = "true"; for (const ch of word) { const l = document.createElement("span"); l.className = "l"; l.style.setProperty("--n", String(n++)); l.textContent = ch; w.append(l); } return i ? [" ", w] : [w]; }));
     [...c.children].slice(1).forEach((el, i) => (el as HTMLElement).style.setProperty("--n", String(10 + i * 7)));
   });
-}
-/** Phones: pictures instead of the 3D scene, and styles are touched only when a chapter changes. */
-async function light() {
-  document.documentElement.classList.add("live"); measure(); let width = innerWidth, near = -1, before = 0;
-  addEventListener("resize", () => { if (innerWidth !== width) { width = innerWidth; measure(); } });
-  const film = await play($<HTMLCanvasElement>("#scene"), () => place(scrollY), (p, dt, speed) => {
-    const i = Math.round(p), n = Math.abs(p - i) < 0.2 ? i : -1; if (n !== near) { near = n; sections.forEach((s, k) => s.classList.toggle("on", k === n)); }
-    if (before < 4.7 && p >= 4.7) sound.land(); before = p; sound.frame(dt, Math.min(1, speed * 0.4), i);
-  });
-  window.hopReady(); void document.fonts.ready.then(measure); setTimeout(() => void film.rest(), 200);
 }
 const still = () => { document.documentElement.classList.add("still"); window.hopReady(); };
 /** Scrolling on past the last words opens the app. It has to be a scroll made now: coming back here never sends you off again. */
@@ -107,34 +103,34 @@ addEventListener("pageshow", (e) => { if (e.persisted) { leaving = armed = false
 async function start() {
   document.documentElement.classList.toggle("lite", LITE); sound.ready();
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return still();
-  if (LITE) return light().catch((e) => { console.warn("Showing the still page.", e); document.documentElement.classList.remove("live"); still(); });
+  const canvas = $<HTMLCanvasElement>("#scene"), root = document.documentElement;
+  // Phones open on a picture of the first scene, so the words are there at once and the real scene fades in over it.
+  if (LITE) { root.classList.add("live"); measure(); const at = Math.round(place(scrollY)); sections[at]!.classList.add("on"); if (firstPicture()) void firstPicture()!.then(() => window.hopReady()); }
+  let w: World;
   try {
     const { World } = await import("./world");
-    world = new World($<HTMLCanvasElement>("#scene"));
-  } catch (e) { console.warn("3D is not available, showing the still page.", e); return still(); }
-  const w = world;
-  document.documentElement.classList.add("live"); letters(); const follow = cursor();
-  measure(); show();
-  const fit = () => { measure(); if (innerWidth <= 800) buttons.forEach((b) => (b.style.paddingTop = b.style.paddingBottom = "")); w.resize(innerWidth, innerHeight); };
-  addEventListener("resize", fit); fit();
+    w = await World.open(canvas, canvas.clientWidth, canvas.clientHeight, (x) => { world = x; show(); });
+  } catch (e) { console.warn("3D is not available, showing the still page.", e); world = null; root.classList.remove("live"); return still(); }
+  if (!LITE) { root.classList.add("live"); letters(); } const follow = cursor(); measure(); show();
+  let width = innerWidth; // the address bar of a phone changes the height all the time; only a new width counts there
+  addEventListener("resize", () => { if (LITE && innerWidth === width) return; width = innerWidth; measure(); if (innerWidth <= 800) buttons.forEach((b) => (b.style.paddingTop = b.style.paddingBottom = "")); w.resize(canvas.clientWidth, canvas.clientHeight); });
   stir(w, (y) => y / innerHeight);
   let p = place(scrollY), last = performance.now(), dive = 0; const dark = $("#dark"), track = $(".track i");
   let before = p, drawn = 0; const frame = (now: number) => {
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     const goal = place(scrollY);
-    p += (goal - p) * (1 - Math.exp(-dt * 4.2));
+    p += (goal - p) * (1 - Math.exp(-dt * (LITE ? 8 : 4.2)));
     if (Math.abs(goal - p) < 0.0004) p = goal;
     const end = marks.at(-1)!, far = clamp((scrollY - end.top - 20) / (end.h - innerHeight - 24)), was = w.dive;
-    dive += ((leaving ? 1 : far) - dive) * (1 - Math.exp(-dt * 6)); w.dive = p > 4.9 ? dive : 0; if (was !== w.dive) { dark.style.opacity = String(clamp((w.dive - 0.62) / 0.33)); track.style.scale = `${clamp(w.dive)} 1`; }
-    if (onward(far)) setTimeout(() => { scrollTo(0, end.top); location.href = "/app/"; }, 520);
+    dive += ((leaving ? 1 : far) - dive) * (1 - Math.exp(-dt * 6)); w.dive = p > 4.9 && !LITE ? dive : 0; if (was !== w.dive) { dark.style.opacity = String(clamp((w.dive - 0.62) / 0.33)); track.style.scale = `${clamp(w.dive)} 1`; }
+    if (!LITE && onward(far)) setTimeout(() => { scrollTo(0, end.top); location.href = "/app/"; }, 520);
     if (before < 4.7 && p >= 4.7) sound.land(); before = p; sound.frame(dt, w.warp, Math.min(5, Math.round(p)));
-    paint(p); follow(dt); w.render(p, dt); if (++drawn === 3) window.hopReady();
-    if (innerWidth > 800 && Math.abs(p - 1) < 0.2) w.spots().forEach((s, i) => { // each button covers its coin; the label hangs below
+    if (LITE) chapter(p, w); else paint(p); follow(dt); w.render(p, dt); if (++drawn === 2) { canvas.classList.add("on"); window.hopReady(); }
+    if (!LITE && innerWidth > 800 && Math.abs(p - 1) < 0.2) w.spots().forEach((s, i) => { // each button covers its coin; the label hangs below
       const b = buttons[i]!.style; b.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, 0)`; b.setProperty("--coin", `${s.drop.toFixed(1)}px`); b.setProperty("--aside", `${Math.min(s.drop * 0.8 + 6, innerWidth - s.x - 54).toFixed(1)}px`);
     });
     requestAnimationFrame(frame); // browsers pause this by themselves in hidden tabs
   };
   requestAnimationFrame(frame);
-  $("#scene").classList.add("on");
 }
 start();

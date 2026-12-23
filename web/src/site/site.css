@@ -104,15 +104,15 @@ dd { margin: 0; white-space: nowrap; font: 300 38px/1.1 "Figtree Variable", syst
   .wide { display: none; } .slim { display: inline; } dt small { display: inline; margin-left: 8px; font-size: 12.5px; } #put { min-height: 36px; font-size: 16px; } .put { line-height: 1.5; }
   #drops button { min-height: 44px; font-size: 12px; } #drops b { font-size: 14px; }
 }
-/* Phones, see film.ts: no blur, no wave of letters, no list of pools. The words of a chapter simply fade. */
-.lite #scene { height: 100vh; height: 100lvh; inset: 0 0 auto; transition-duration: .3s; }
+/* Touch screens: the same scene, plainer words. They stay in place and fade; nothing slides over the picture. */
+#first { display: none; }
+.lite #scene { height: 100vh; height: 100lvh; inset: 0 0 auto; transition-duration: .5s; }
 .lite .pick, .lite #drops, .lite .onward { display: none !important; }
 .live.lite section:last-child { height: 100vh; height: 100svh; }
-.live.lite .copy, .live.lite .copy > :not(h1, h2) { visibility: visible; opacity: 1; filter: none; translate: none; transition: none; }
-.live.lite .copy { opacity: 0; pointer-events: none; transition: opacity .3s; } .live.lite .on .copy { opacity: 1; pointer-events: auto; }
-.live.lite .stick::before { bottom: -2px; opacity: 0; transition: opacity .3s; } .live.lite .on .stick::before { opacity: 1; }
+.live.lite .stick { position: fixed; inset: 0 0 auto; pointer-events: none; } .live.lite .stick::before { display: none; }
+.live.lite .copy > :not(h1, h2) { opacity: 1; filter: none; translate: none; transition: none; }
+.live.lite .copy { visibility: hidden; opacity: 0; translate: 0 14px; transition: opacity .28s, translate .45s cubic-bezier(.2, .7, .2, 1), visibility 0s .28s; }
+.live.lite .on .copy { visibility: visible; opacity: 1; translate: none; pointer-events: auto; transition-delay: 0s; }
+@media (max-width: 800px) and (max-aspect-ratio: 7/10) { .lite:not(.still) #first { display: block; position: fixed; inset: 0 0 auto; height: 100vh; height: 100lvh; background: url("/first.webp") 50% 50% / cover no-repeat; } }
 /* Upright tablets: words below the picture, like on a phone */
-@media (min-width: 801px) and (orientation: portrait) {
-  .live.lite .stick { align-items: flex-end; padding-bottom: 60px; } .live.lite .copy { width: min(640px, 100%); }
-  .lite .stick::before { content: ""; position: absolute; inset: 42% 0 -2px; background: linear-gradient(transparent, rgb(8 2 4 / .86) 42%); }
-}
+@media (min-width: 801px) and (orientation: portrait) { .live.lite .stick { align-items: flex-end; padding-bottom: 60px; } .live.lite .copy { width: min(640px, 100%); } }

@@ -1,0 +1,5 @@
+// The picture phones open on. Run again after changing the opening scene: bunx vite --port 5179, then PUPPETEER_FROM=<folder with puppeteer-core>/x.js node studio/first.mjs
+import { writeFileSync } from "node:fs"; import { createRequire } from "node:module";
+const p = createRequire(process.env.PUPPETEER_FROM ?? import.meta.url)("puppeteer-core"), b = await p.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true, args: ["--use-angle=metal"] }), g = await b.newPage();
+await g.setViewport({ width: 580, height: 874, deviceScaleFactor: 3, isMobile: true, hasTouch: true }); await g.goto("http://localhost:5179/studio/first.html"); await g.waitForFunction(() => window.out, { timeout: 30000 });
+const data = Buffer.from((await g.evaluate(() => window.out)).split(",")[1], "base64"); writeFileSync("public/first.webp", data); console.log(`${Math.round(data.length / 1024)} KB`); await Promise.race([b.close(), new Promise((r) => setTimeout(r, 1000))]); process.exit(0);

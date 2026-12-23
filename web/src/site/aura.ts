@@ -49,7 +49,7 @@ export function aura(hopper: ReturnType<typeof grasshopper>, u: U, make: Make, s
   });
   // the glow behind it, torn upward like flame
   const flame = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), make(`varying vec2 q; void main(){ q = uv*2.-1.; vec4 mv = modelViewMatrix*vec4(.1,-.05,-.2,1.); mv.xy += position.xy*vec2(5.6,6.6); mv.z -= 1.3; gl_Position = projectionMatrix*mv; }`,
-    `varying vec2 q; void main(){ float r = length(q), an = atan(q.y,q.x), n = fbm(vec3(cos(an)*2.2, sin(an)*2.2 , r*3. - uTime*.55)), ray = pow(n3(vec3(cos(an)*9., sin(an)*9., uTime*.3)), 3.); float a = exp(-r*3.4)*(.35+1.1*n) + ray*exp(-r*3.)*.7; a *= smoothstep(1.,.35,r); gl_FragColor = vec4(heat(.28+.25*n)*a*uAura*.62, 1.); }`, ADD)); flame.renderOrder = -5; add(flame);
+    `varying vec2 q; void main(){ float r = length(q), an = atan(q.y,q.x), n = fbm(vec3(cos(an)*2.2, sin(an)*2.2 , r*3. - uTime*.55)), ray = pow(n3(vec3(cos(an)*9., sin(an)*9., uTime*.3)), 3.); float a = exp(-r*3.4)*(.35+1.1*n) + ray*exp(-r*3.)*.7; a *= smoothstep(1.,.35,r); gl_FragColor = vec4(heat(.28+.25*n)*a*uAura*.62, 1.); }`, ADD)); flame.renderOrder = -5; flame.layers.set(1); add(flame); // drawn small, with the smoke
   // embers
   const n = small ? 130 : 320, a = new Float32Array(n * 3); for (let i = 0; i < n * 3; i++) a[i] = Math.random();
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(a, 3));

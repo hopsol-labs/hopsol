@@ -20,11 +20,11 @@
   <meta name="theme-color" content="#070304" />
   <link rel="icon" href="/icon.svg?2" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/touch.png" />
-  <link rel="preload" href="/f/00.webp" as="fetch" crossorigin media="(pointer: coarse)" />
+  <link rel="preload" href="/first.webp" as="image" media="(pointer: coarse) and (max-width: 800px) and (max-aspect-ratio: 7/10)" />
   <link rel="stylesheet" href="/src/site/site.css" />
 </head>
 <body>
-  <canvas id="scene" aria-hidden="true"></canvas>
+  <div id="first" aria-hidden="true"></div><canvas id="scene" aria-hidden="true"></canvas>
   <div id="dark" aria-hidden="true"></div>
   <header>
     <a class="name" href="#top">hopSOL</a>

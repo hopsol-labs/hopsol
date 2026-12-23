@@ -1,7 +1,7 @@
 import { INF_LLAMA, RATED } from "../../sdk/pools";
 import { steadyApy } from "../../keeper/strategy";
 import saved from "./yields.json";
-import { LITE } from "./site/film";
+import { LITE } from "./site/lite";
 
 export type Yields = { asOf: string; apy: Record<string, number | null> };
 const KEY = "hopsol-yields", HOURS = LITE ? 168 : 6; // asking DefiLlama means megabytes, too much for a phone
