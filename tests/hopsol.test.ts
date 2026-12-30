@@ -117,9 +117,23 @@ describe("setup", () => {
     pool(s, m, 1.2, EPOCH, MARINADE); fails("BadPoolState", admin, ixs.addPool(admin.publicKey, m, s));
     fails("DuplicatePool", admin, ixs.addPool(admin.publicKey, A, sA));
   });
-  test("a new pool must wait 24 hours, and again after being switched off", () => {
-    fails("PoolNotReady", keeper, ixs.setTarget(keeper.publicKey, 1));
-    wait(); ok(keeper, ixs.setTarget(keeper.publicKey, 1));
+  test("pools added before anyone holds a share open at once", () => {
+    for (const i of [1, 2, 0]) ok(keeper, ixs.setTarget(keeper.publicKey, i));
+    ok(keeper, ixs.setTarget(keeper.publicKey, 2)); ok(alice, deposit(alice, SOL)); expect(vault().pools[2]!.balance).toBe(SOL);
+  });
+  test("a pool added later must wait 24 hours, even one second is too early", () => {
+    ok(alice, deposit(alice, SOL)); const m = Keypair.generate().publicKey, s = Keypair.generate().publicKey; mint(m); pool(s, m, 1.2);
+    ok(admin, ixs.addPool(admin.publicKey, m, s)); fails("PoolNotReady", keeper, ixs.setTarget(keeper.publicKey, 3));
+    clock(EPOCH, DAY - 1n); fails("PoolNotReady", keeper, ixs.setTarget(keeper.publicKey, 3));
+    clock(EPOCH, 1n); ok(keeper, ixs.setTarget(keeper.publicKey, 3));
+  });
+  test("the wait still counts after everyone has left, since the treasury keeps its first shares", () => {
+    ok(alice, deposit(alice, SOL)); ok(alice, ixs.withdraw(alice.publicKey, vault(), SOL * 125n / 100n - BASE));
+    const m = Keypair.generate().publicKey, s = Keypair.generate().publicKey; mint(m); pool(s, m, 1.2);
+    ok(admin, ixs.addPool(admin.publicKey, m, s)); fails("PoolNotReady", keeper, ixs.setTarget(keeper.publicKey, 3));
+  });
+  test("a pool must wait 24 hours again after being switched off", () => {
+    ok(keeper, ixs.setTarget(keeper.publicKey, 1));
     ok(admin, ixs.setPoolEnabled(admin.publicKey, 1, false)); fails("PoolNotReady", alice, deposit(alice, SOL));
     ok(admin, ixs.setPoolEnabled(admin.publicKey, 1, true)); fails("PoolNotReady", alice, deposit(alice, SOL));
     wait(); ok(alice, deposit(alice, SOL));

@@ -19,7 +19,7 @@ Solana has many staking pools, and the best paying one keeps changing. hopSOL is
 - **The bot cannot take the money.** It can only swap between listed pools, through Jupiter. After each swap the program measures what really moved and undoes it if too much was lost.
 - **Hard limits.** One hop can lose at most 0.5%, all hops in an epoch at most 0.5% of the vault, and the fee is at most 10% of gains. Nobody can raise these without upgrading the program.
 - **No free trades.** Deposits close while the vault is between two pools, so nobody can swap one staking token for another at the holders' expense.
-- **No surprises.** A new pool waits 24 hours before it can hold funds. Tokens that anyone can freeze are refused.
+- **No surprises.** A pool added after the first deposit waits 24 hours before it can hold funds. Tokens that anyone can freeze are refused.
 - **You can always leave.** Withdrawals need no price, bot or market, and cannot be paused.
 
 **What you still trust:** whoever holds the upgrade key can replace the program. The admin can change settings inside the limits. The listed staking pools must be honest and sound.

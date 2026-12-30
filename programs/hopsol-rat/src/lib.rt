@@ -252,7 +252,8 @@ fn add_pool(i: Input<10>) -> Result<(), u64> {
     ensure(tokens.data()[..32] == lst.key()[..], WRONG_ACCOUNTS)?;
 
     let now = clock().time;
-    let active_at = if n == 0 && supply_of(&mint)? == 0 { now } else { later(now)? };
+    // The wait protects holders. While nobody holds a share there is nobody to protect, so launch pools open at once.
+    let active_at = if supply_of(&mint)? == 0 { now } else { later(now)? };
     v.pools[n] = Pool { mint: *lst.key(), state: *state.key(), tokens: *tokens.key(), balance: U64::new(0), active_at: I64::new(active_at), enabled: U64::new(1) };
     v.pool_count.set(n as u64 + 1);
     log::event(&[b"pool", lst.key(), &active_at.to_le_bytes()]);

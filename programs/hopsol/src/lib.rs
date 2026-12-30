@@ -224,7 +224,8 @@ fn add_pool(a: &mut [AccountView], d: Args) -> Res<()> {
     ensure!(read_tokens(tokens)?.safe && tokens.try_borrow()?[..32] == lst.address().as_array()[..], WrongAccounts);
 
     let now = Clock::get()?.unix_timestamp;
-    let active_at = if n == 0 && read_mint(mint)?.supply == 0 { now } else { later(now)? };
+    // The wait protects holders. While nobody holds a share there is nobody to protect, so launch pools open at once.
+    let active_at = if read_mint(mint)?.supply == 0 { now } else { later(now)? };
     v.pools[n] = Pool { mint: *lst.address(), state: *state.address(), tokens: *tokens.address(), balance: 0, active_at, enabled: 1 };
     v.pool_count += 1;
     log(&[b"pool", lst.address().as_array(), &active_at.to_le_bytes()]);
