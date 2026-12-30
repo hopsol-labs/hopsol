@@ -1,0 +1,87 @@
+//! What every number is allowed to be: prices, shares, fees and losses. Nothing here sees an account.
+use crate::errors::*;
+
+pub const PRICE_SCALE: u64 = 1_000_000_000_000;
+pub const BPS: u64 = 10_000;
+/// Losses in an epoch are counted in parts of this.
+pub const PARTS: u64 = 1_000_000_000;
+
+pub const MIN_DEPOSIT_LAMPORTS: u64 = 1_000_000; // 0.001 SOL
+pub const MIN_SHARES: u64 = 1_000;
+pub const MIN_FIRST_DEPOSIT_LAMPORTS: u64 = 10_000_000; // 0.01 SOL
+/// The first deposit leaves this many shares (0.001 SOL) with the treasury. Anyone can burn hopSOL directly at the
+/// token program; without a base of shares that isn't theirs, a first depositor could burn all but one of their own
+/// and make each share cost so much that nobody else can meet MIN_SHARES.
+pub const BASE_SHARES: u64 = 1_000_000;
+
+/// `a * b / c`, rounded down. Two u64s always fit in a u128 when multiplied.
+pub fn mul_div(a: u64, b: u64, c: u64) -> Result<u128, u64> {
+    if c == 0 {
+        return Err(MATH);
+    }
+    Ok(a as u128 * b as u128 / c as u128)
+}
+
+/// `mul_div`, if it fits.
+pub fn share(a: u64, b: u64, c: u64) -> Result<u64, u64> {
+    let out = mul_div(a, b, c)?;
+    if out > u64::MAX as u128 {
+        return Err(MATH);
+    }
+    Ok(out as u64)
+}
+
+pub fn add(a: u64, b: u64) -> Result<u64, u64> {
+    a.checked_add(b).ok_or(MATH)
+}
+
+pub fn sub(a: u64, b: u64) -> Result<u64, u64> {
+    a.checked_sub(b).ok_or(MATH)
+}
+
+/// Fee shares owed for gains above `mark`, the highest price that already paid, and the new mark.
+pub fn fee(nav: u64, supply: u64, mark: u128, fee_bps: u16) -> Result<(u64, u128), u64> {
+    if supply == 0 || nav == 0 {
+        return Ok((0, mark));
+    }
+    let now = mul_div(nav, PRICE_SCALE, supply)?;
+    if now <= mark {
+        return Ok((0, mark));
+    }
+    let gain = (now - mark).checked_mul(supply as u128).ok_or(MATH)? / PRICE_SCALE as u128;
+    if gain > u64::MAX as u128 {
+        return Err(MATH);
+    }
+    let fee = share(gain as u64, fee_bps as u64, BPS)?;
+    let shares = share(fee, supply, sub(nav, fee)?)?;
+    if shares == 0 && fee_bps > 0 {
+        return Ok((0, mark)); // too small to charge yet; let it build up
+    }
+    Ok((shares, mul_div(nav, PRICE_SCALE, add(supply, shares)?)?))
+}
+
+/// The shares for a deposit worth `value`, into a vault worth `nav` with `supply` shares.
+pub fn shares_for(value: u64, supply: u64, nav: u64, first: bool) -> Result<u64, u64> {
+    if first {
+        return sub(value, BASE_SHARES);
+    }
+    share(value, supply, nav)
+}
+
+/// If `loss` is more than `bps` of `base`.
+pub fn over(loss: u64, base: u64, bps: u16) -> bool {
+    loss as u128 * BPS as u128 > base as u128 * bps as u128
+}
+
+/// The epoch's losses with this one added, or an error if that's more than `most_bps` of the vault.
+///
+/// Each loss counts as a share of the vault at that moment, rounded up. Counting plain SOL would let
+/// someone with the keeper key stretch the limit by making the vault look big with a short deposit.
+pub fn spend(spent: u64, loss: u64, nav: u64, most_bps: u16) -> Result<u64, u64> {
+    let part = share(loss, PARTS, nav)?;
+    let total = add(add(spent, part)?, if loss > 0 { 1 } else { 0 })?;
+    if total > most_bps as u64 * (PARTS / BPS) {
+        return Err(BUDGET_SPENT);
+    }
+    Ok(total)
+}

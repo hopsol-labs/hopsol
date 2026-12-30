@@ -1,0 +1,29 @@
+//! `ERRORS` in sdk/client.ts lists the same names in the same order.
+
+/// Number too large or division by zero.
+pub const MATH: u64 = 6000;
+/// This is not the staking pool or token we expected.
+pub const BAD_POOL_STATE: u64 = 6001;
+/// The staking pool has not been updated this epoch yet.
+pub const STALE_POOL: u64 = 6002;
+pub const UNAUTHORIZED: u64 = 6003;
+/// Deposits and hops are paused. Withdrawals still work.
+pub const PAUSED: u64 = 6004;
+pub const BAD_CONFIG: u64 = 6005;
+pub const TOO_MANY_POOLS: u64 = 6006;
+pub const DUPLICATE_POOL: u64 = 6007;
+pub const NO_SUCH_POOL: u64 = 6008;
+/// Pool is disabled or still in its waiting period.
+pub const POOL_NOT_READY: u64 = 6009;
+pub const WRONG_ACCOUNTS: u64 = 6010;
+pub const TOO_SMALL: u64 = 6011;
+/// You would get less than your minimum.
+pub const SLIPPAGE: u64 = 6012;
+pub const CAP_REACHED: u64 = 6013;
+pub const HOP_TOO_EXPENSIVE: u64 = 6014;
+pub const BUDGET_SPENT: u64 = 6015;
+/// The swap touched something it must not touch.
+pub const UNSAFE_SWAP: u64 = 6016;
+pub const BAD_INSTRUCTION: u64 = 6017;
+/// The vault is between pools. Deposits open again once it holds only the target.
+pub const REBALANCING: u64 = 6018;

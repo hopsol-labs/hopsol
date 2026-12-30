@@ -1,5 +1,6 @@
 [workspace]
-members = ["programs/*"]
+members = ["programs/hopsol", "programs/mock-swap"]
+exclude = ["programs/hopsol-rat"]
 resolver = "2"
 
 [profile.release]

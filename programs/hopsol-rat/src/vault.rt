@@ -1,0 +1,176 @@
+//! The vault account: a fixed layout, read and written in place. `decodeVault` in sdk/client.ts mirrors it.
+use rat_sdk::{anchor_state, part, Account, Address, Rest, I64, U16, U64};
+
+use crate::{errors::*, pools::{read_rate, Rate}, rules::add, same, ID, VAULT};
+
+pub const MAX_POOLS: usize = 64;
+/// How many pools may hold funds at once. Keeps every withdrawal small enough for one transaction,
+/// so nobody can trap funds by spreading them thin.
+pub const MAX_HELD: usize = 6;
+
+// Hard limits. The admin can never go past these without upgrading the program.
+const MAX_FEE_BPS: u16 = 1_000; // 10% of gains
+const MAX_HOP_LOSS_BPS: u16 = 50; // 0.5% per hop
+const MAX_EPOCH_LOSS_BPS: u16 = 50; // 0.5% of the vault per epoch
+
+part! {
+    pub struct Pool {
+        mint: Address,
+        state: Address,
+        /// The vault's own token account for this mint.
+        tokens: Address,
+        /// Tokens the vault counts as its own. Tokens sent to the vault by strangers are ignored.
+        balance: U64,
+        /// New pools cannot receive funds before this time.
+        active_at: I64,
+        /// 0 or 1
+        enabled: U64,
+    }
+}
+
+anchor_state! {
+    pub struct Vault = *b"hopSOLv1"; {
+        admin: Address,
+        pending_admin: Address,
+        keeper: Address,
+        /// hopSOL token account that receives fees.
+        treasury: Address,
+        cap_lamports: U64,
+        /// Highest price per share (lamports * PRICE_SCALE) on which fees were already taken. A u128.
+        high_water: [u8; 16],
+        loss_epoch: U64,
+        /// Share of the vault lost to hops in `loss_epoch`, in parts per billion.
+        epoch_loss: U64,
+        hops: U64,
+        /// Share of gains, not of deposits.
+        fee_bps: U16,
+        max_hop_loss_bps: U16,
+        max_epoch_loss_bps: U16,
+        paused: u8,
+        /// Index of the pool that takes new deposits.
+        target: u8,
+        pool_count: U64,
+        pools: [Pool; MAX_POOLS],
+    }
+}
+const _: () = assert!(core::mem::size_of::<Pool>() == 120 && core::mem::size_of::<Vault>() == 192 + 120 * MAX_POOLS);
+
+/// The one vault. Nothing else can sit at this address, and only this program can write to it.
+#[inline(never)]
+pub fn load(account: &Account) -> Result<&Vault, u64> {
+    if !same(account.key(), &VAULT) {
+        return Err(WRONG_ACCOUNTS);
+    }
+    account.load_anchor(&ID).map_err(|_| WRONG_ACCOUNTS)
+}
+
+#[inline(never)]
+pub fn load_mut(account: &mut Account) -> Result<&mut Vault, u64> {
+    if !same(account.key(), &VAULT) {
+        return Err(WRONG_ACCOUNTS);
+    }
+    account.load_anchor_mut(&ID).map_err(|_| WRONG_ACCOUNTS)
+}
+
+pub struct Config {
+    pub fee_bps: u16,
+    pub max_hop_loss_bps: u16,
+    pub max_epoch_loss_bps: u16,
+    pub cap_lamports: u64,
+}
+
+/// A pool's rate, and what the vault holds in it in lamports.
+pub type Valued = Option<(Rate, u64)>;
+
+impl Vault {
+    pub fn configure(&mut self, c: Config) -> Result<(), u64> {
+        if c.fee_bps > MAX_FEE_BPS || c.max_hop_loss_bps > MAX_HOP_LOSS_BPS || c.max_epoch_loss_bps > MAX_EPOCH_LOSS_BPS {
+            return Err(BAD_CONFIG);
+        }
+        self.fee_bps.set(c.fee_bps);
+        self.max_hop_loss_bps.set(c.max_hop_loss_bps);
+        self.max_epoch_loss_bps.set(c.max_epoch_loss_bps);
+        self.cap_lamports.set(c.cap_lamports);
+        Ok(())
+    }
+
+    #[inline(always)]
+    pub fn listed(&self) -> &[Pool] {
+        self.pools.get(..self.pool_count.get() as usize).unwrap_or(&self.pools)
+    }
+
+    #[inline(always)]
+    pub fn pool(&self, i: u8) -> Result<&Pool, u64> {
+        self.listed().get(i as usize).ok_or(NO_SUCH_POOL)
+    }
+
+    #[inline(always)]
+    pub fn pool_mut(&mut self, i: u8) -> Result<&mut Pool, u64> {
+        if i as u64 >= self.pool_count.get() {
+            return Err(NO_SUCH_POOL);
+        }
+        self.pools.get_mut(i as usize).ok_or(NO_SUCH_POOL)
+    }
+
+    /// The pool, if it can receive funds now.
+    #[inline(always)]
+    pub fn ready(&self, i: u8, now: i64) -> Result<&Pool, u64> {
+        let p = self.pool(i)?;
+        if p.enabled.get() != 1 || now < p.active_at.get() {
+            return Err(POOL_NOT_READY);
+        }
+        Ok(p)
+    }
+
+    /// Counts `amount` more tokens as the vault's own.
+    pub fn credit(&mut self, i: u8, amount: u64) -> Result<(), u64> {
+        let p = self.pool_mut(i)?;
+        let before = p.balance.get();
+        p.balance.set(add(before, amount)?);
+        if before == 0 && self.listed().iter().filter(|p| p.balance.get() > 0).count() > MAX_HELD {
+            return Err(TOO_MANY_POOLS);
+        }
+        Ok(())
+    }
+
+    /// Total SOL value of everything the vault holds, plus that of pools `from` and `to`.
+    /// The accounts from `at` to `end` of the rest must be exactly the states of every held pool and of `to`, in list order.
+    #[inline(never)]
+    pub fn value<const N: usize>(
+        &self,
+        named: &[Account; N],
+        rest: &Rest<N>,
+        (mut at, end): (usize, usize),
+        epoch: u64,
+        (from, to): (Option<u8>, Option<u8>),
+    ) -> Result<(u64, Valued, Valued), u64> {
+        let (mut nav, mut out, mut into) = (0u64, None, None);
+        for (i, p) in self.listed().iter().enumerate() {
+            let i = Some(i as u8);
+            if p.balance.get() == 0 && to != i {
+                continue;
+            }
+            if at >= end {
+                return Err(WRONG_ACCOUNTS);
+            }
+            let state = rest.get(named, at)?;
+            at += 1;
+            if !same(state.key(), &p.state) {
+                return Err(WRONG_ACCOUNTS);
+            }
+            let rate = read_rate(state, &p.mint, Some(epoch))?;
+            let held = rate.value(p.balance.get())?;
+            nav = add(nav, held)?;
+            if from == i {
+                out = Some((rate, held));
+            }
+            if to == i {
+                into = Some((rate, held));
+            }
+        }
+        if at != end {
+            return Err(WRONG_ACCOUNTS);
+        }
+        Ok((nav, out, into))
+    }
+}

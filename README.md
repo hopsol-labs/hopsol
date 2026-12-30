@@ -1,7 +1,7 @@
 <p align="center"><img src="web/public/og.jpg" alt="The hopSOL grasshopper on a glowing red thread in space" width="100%"></p>
 
 <h1 align="center">hopSOL</h1>
-<p align="center">Your SOL, hopping to better yield.<br><a href="https://hopsol.pages.dev">Website</a> · <a href="https://x.com/hopSOL_">X</a> · <a href="programs/hopsol">Program</a> · <a href="SECURITY.md">Security</a></p>
+<p align="center">Your SOL, hopping to better yield.<br><a href="https://hopsol.app">Website</a> · <a href="https://x.com/hopSOL_">X</a> · <a href="programs/hopsol">Program</a> · <a href="SECURITY.md">Security</a></p>
 
 Solana has many staking pools, and the best paying one keeps changing. hopSOL is one token that sits in a strong pool and hops to a better one only when the extra yield clearly beats the cost of moving.
 
@@ -34,11 +34,16 @@ Solana has many staking pools, and the best paying one keeps changing. hopSOL is
 | Hop | about 22,500, plus Jupiter's own work |
 | Tests | 54, including random attacks: thousands of hostile moves, broken instructions and a stolen bot key |
 
+Both versions of the program get the same 9,227 test transactions and must agree on every one, down to each byte they store:
+
+    TWIN=programs/hopsol-rat/target/deploy/hopsol_rat.so bun test tests/hopsol.test.ts
+
 ## What is where
 
 | Folder | What it is |
 |---|---|
-| [`programs/hopsol`](programs/hopsol) | The Solana program: Rust and [Pinocchio](https://github.com/anza-xyz/pinocchio) |
+| [`programs/hopsol-rat`](programs/hopsol-rat) | The Solana program, in Rattle with [rat-sdk](https://github.com/fwmu/rat-sdk). This is the one on devnet |
+| [`programs/hopsol`](programs/hopsol) | The same program in Rust and [Pinocchio](https://github.com/anza-xyz/pinocchio), kept to check the first against |
 | [`sdk`](sdk) | Reads the vault and builds transactions (TypeScript) |
 | [`keeper`](keeper) | The hopping rule, its backtest and the bot |
 | [`web`](web) | The 3D website and the deposit app |

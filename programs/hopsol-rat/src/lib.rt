@@ -1,0 +1,451 @@
+//! hopSOL: one token backed by whichever SOL staking token pays best.
+//!
+//! * Deposit the current target staking token, get hopSOL.
+//! * The keeper may swap the vault from one listed staking token to another through Jupiter.
+//!   It can never send funds elsewhere, and what a swap may cost is capped per hop and per epoch.
+//! * Burn hopSOL any time for your exact share of what the vault holds. This works even when
+//!   paused and needs no price, no keeper and no market.
+//!
+//! An instruction is one byte saying which, then its numbers, little endian. sdk/client.ts builds them.
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+mod errors;
+mod pools;
+mod rules;
+mod vault;
+
+use rat_sdk::{
+    address, instructions, log, system::{self, SYSTEM}, sysvar::clock, token::{self, TOKEN}, Account, Address, Args, Input, InputRest, I64, U64,
+};
+
+use errors::*;
+use pools::read_rate;
+use rules::*;
+use vault::{load, load_mut, Config, Pool, Vault, MAX_HELD, MAX_POOLS};
+
+const ID: Address = address("DcPSicnVHinGjScWvT3dARJcnw5q1pyUtdMSnf2hTGK8");
+const JUPITER: Address = address("JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
+const LOADER: Address = address("BPFLoaderUpgradeab1e11111111111111111111111");
+
+// Addresses derived from ID, worked out once. The tests derive them again and compare.
+const VAULT: Address = address("DR6NmRARr93fTaLKmcxLrP5h1eKdJgMsBqKFrVRChoay");
+/// Empty address that owns the vault's staking tokens.
+const AUTHORITY: Address = address("bqjS1q7YPsaurf6NSWAErs6YaN6LB2zqkEqEHLPkort");
+/// Empty address that can mint hopSOL. Separate, so a swap never gets to sign as it.
+const MINT_AUTHORITY: Address = address("FjTVSF7H9TQjQc7fXd5g5PNdRbJaYDiwPknrEKuJKto1");
+const MINT: Address = address("GfrCPbGuQBYXBaAQCmc7wuxHrq1EHKtUe3fk5vMxmGa6");
+const PROGRAM_DATA: Address = address("n544Q5Rj96xTtwMdQSwxz4KWPz3SYzTeh3MrjKHtpDK");
+const VAULT_SEEDS: &[&[u8]] = &[b"vault", &[255]];
+const AUTHORITY_SEEDS: &[&[u8]] = &[b"authority", &[254]];
+const MINT_AUTHORITY_SEEDS: &[&[u8]] = &[b"mint_authority", &[252]];
+const MINT_SEEDS: &[&[u8]] = &[b"mint", &[255]];
+
+const POOL_DELAY_SECS: i64 = 24 * 60 * 60;
+
+instructions! {
+    0 => initialize,
+    1 => configure,
+    2 => set_keeper,
+    3 => set_paused,
+    4 => propose_admin,
+    5 => accept_admin,
+    6 => add_pool,
+    7 => set_pool_enabled,
+    8 => set_target,
+    9 => hop,
+    10 => deposit,
+    11 => withdraw,
+    12 => accrue,
+}
+
+// ---- checks ----
+
+/// Never inlined: comparing addresses in place made the program far bigger.
+#[inline(never)]
+fn same(a: &Address, b: &Address) -> bool {
+    rat_sdk::same(a, b)
+}
+
+/// Makes one of this program's own accounts, and works even if a stranger already sent SOL to it.
+#[inline(never)]
+fn create(payer: &mut Account, at: &mut Account, space: u64, owner: &Address, seeds: &[&[u8]]) -> Result<(), u64> {
+    system::create(payer, at, space, owner, &[seeds])
+}
+
+/// A token instruction that takes two writable accounts, an owner and an amount.
+#[inline(never)]
+fn token_call<const N: usize>(i: &mut InputRest<N>, op: u8, [a, b, owner]: [usize; 3], amount: u64, signers: &[&[&[u8]]]) -> Result<(), u64> {
+    let mut data = [op; 9];
+    data[1..].copy_from_slice(&amount.to_le_bytes());
+    i.rest.invoke(&mut i.accounts, &TOKEN, [(a, true, false), (b, true, false), (owner, false, true)], &data, signers)
+}
+const TRANSFER: u8 = 3;
+const MINT_TO: u8 = 7;
+const BURN: u8 = 8;
+
+#[inline(always)]
+fn ensure(ok: bool, error: u64) -> Result<(), u64> {
+    if ok { Ok(()) } else { Err(error) }
+}
+
+/// `who` signed this, and is the person the vault names.
+#[inline(always)]
+fn only(who: &Account, named: &Address) -> Result<(), u64> {
+    ensure(who.is_signer() && same(who.key(), named), UNAUTHORIZED)
+}
+
+fn later(now: i64) -> Result<i64, u64> {
+    now.checked_add(POOL_DELAY_SECS).ok_or(MATH)
+}
+
+fn flag(args: &mut Args) -> Result<bool, u64> {
+    let b = args.u8()?;
+    ensure(b < 2, BAD_INSTRUCTION)?;
+    Ok(b == 1)
+}
+
+fn config(args: &mut Args) -> Result<Config, u64> {
+    Ok(Config { fee_bps: args.u16()?, max_hop_loss_bps: args.u16()?, max_epoch_loss_bps: args.u16()?, cap_lamports: args.u64()? })
+}
+
+/// The amount in one of the vault's own token accounts, which nobody else may spend from or close.
+fn own_tokens(account: &Account, error: u64) -> Result<u64, u64> {
+    let held = token::holding(account).map_err(|_| WRONG_ACCOUNTS)?;
+    let d = account.data();
+    ensure(same(held.authority, &AUTHORITY) && d[72..76] == [0; 4] && d[129..133] == [0; 4], error)?;
+    Ok(held.amount)
+}
+
+fn supply_of(mint: &Account) -> Result<u64, u64> {
+    Ok(token::coin(mint).map_err(|_| WRONG_ACCOUNTS)?.supply)
+}
+
+/// Creates `owner`'s standard token account for `mint` if it is missing. The program called here
+/// checks that `at` is the right address. Each number is an account's place.
+#[inline(always)]
+fn open_tokens<const N: usize>(
+    i: &mut InputRest<N>,
+    [payer, at, owner, mint, system, token]: [usize; 6],
+) -> Result<(), u64> {
+    ensure(same(i.rest.get(&i.accounts, system - N)?.key(), &SYSTEM) && same(i.rest.get(&i.accounts, token - N)?.key(), &TOKEN), WRONG_ACCOUNTS)?;
+    let pass = [(payer, true, true), (at, true, false), (owner, false, false), (mint, false, false), (system, false, false), (token, false, false)];
+    i.rest.invoke(&mut i.accounts, &token::ASSOCIATED, pass, &[1], &[])
+}
+
+// ---- setup ----
+
+/// Only the program's upgrade authority can call this, so nobody can set it up before us.
+/// Accounts: admin, vault, mint authority, mint, treasury owner, treasury, program data, token, associated token, system.
+fn initialize(mut i: InputRest<4>) -> Result<(), u64> {
+    ensure(i.rest.len() == 6, WRONG_ACCOUNTS)?;
+    let mut args = Args::new(i.data);
+    let (keeper, config) = (*args.address()?, config(&mut args)?);
+    args.end()?;
+    {
+        let [admin, vault, mint_authority, mint] = &i.accounts;
+        ensure(same(vault.key(), &VAULT) && same(mint.key(), &MINT) && same(mint_authority.key(), &MINT_AUTHORITY), WRONG_ACCOUNTS)?;
+        let program_data = i.rest.get(&i.accounts, 2)?;
+        ensure(same(program_data.key(), &PROGRAM_DATA) && same(program_data.owner(), &LOADER), UNAUTHORIZED)?;
+        // Loader layout: kind (3 = program data), slot, then the optional upgrade authority.
+        let p = program_data.data();
+        ensure(p.len() >= 45 && p[..4] == [3, 0, 0, 0] && p[12] == 1 && p[13..45] == admin.key()[..] && admin.is_signer(), UNAUTHORIZED)?;
+    }
+    let [admin, vault, _, mint] = &mut i.accounts;
+    create(admin, vault, <Vault as rat_sdk::anchor::AnchorState>::SPACE, &ID, VAULT_SEEDS)?;
+    create(admin, mint, token::MINT_SPACE, &TOKEN, MINT_SEEDS)?;
+    token::initialize_mint(mint, 9, &MINT_AUTHORITY)?;
+    open_tokens(&mut i, [0, 5, 4, 3, 9, 7])?;
+
+    let (admin, treasury) = (*i.accounts[0].key(), *i.rest.get(&i.accounts, 1)?.key());
+    let v = i.accounts[1].start_anchor::<Vault>(&ID)?; // everything in it is 0
+    v.admin = admin;
+    v.keeper = keeper;
+    v.treasury = treasury;
+    v.high_water = (PRICE_SCALE as u128).to_le_bytes();
+    v.configure(config)
+}
+
+// ---- admin ----
+
+/// The vault to change, if its admin signed. Accounts of all of these: admin, vault.
+#[inline(always)]
+fn as_admin(accounts: &mut [Account; 2]) -> Result<&mut Vault, u64> {
+    let [admin, vault] = accounts;
+    let v = load_mut(vault)?;
+    only(admin, &v.admin)?;
+    Ok(v)
+}
+
+fn configure(mut i: Input<2>) -> Result<(), u64> {
+    let v = as_admin(&mut i.accounts)?;
+    let mut args = Args::new(i.data);
+    v.configure(config(&mut args)?)?;
+    args.end()
+}
+
+fn set_keeper(mut i: Input<2>) -> Result<(), u64> {
+    let v = as_admin(&mut i.accounts)?;
+    let mut args = Args::new(i.data);
+    v.keeper = *args.address()?;
+    args.end()
+}
+
+fn set_paused(mut i: Input<2>) -> Result<(), u64> {
+    let v = as_admin(&mut i.accounts)?;
+    let mut args = Args::new(i.data);
+    v.paused = flag(&mut args)? as u8;
+    args.end()
+}
+
+fn propose_admin(mut i: Input<2>) -> Result<(), u64> {
+    let v = as_admin(&mut i.accounts)?;
+    let mut args = Args::new(i.data);
+    v.pending_admin = *args.address()?;
+    args.end()
+}
+
+/// Turning a pool off is instant. Turning it back on restarts the 24 hour wait.
+fn set_pool_enabled(mut i: Input<2>) -> Result<(), u64> {
+    let v = as_admin(&mut i.accounts)?;
+    let mut args = Args::new(i.data);
+    let (which, on) = (args.u8()?, flag(&mut args)?);
+    args.end()?;
+    let p = v.pool_mut(which)?;
+    if on && p.enabled.get() == 0 {
+        p.active_at.set(later(clock().time)?);
+    }
+    p.enabled.set(on as u64);
+    Ok(())
+}
+
+/// Accounts: new admin, vault.
+fn accept_admin(i: Input<2>) -> Result<(), u64> {
+    let [new_admin, mut vault] = i.accounts;
+    Args::new(i.data).end()?;
+    let v = load_mut(&mut vault)?;
+    only(&new_admin, &v.pending_admin)?;
+    v.admin = v.pending_admin;
+    v.pending_admin = SYSTEM;
+    Ok(())
+}
+
+/// Lists a staking pool. It can receive funds only after a 24 hour wait, so holders can
+/// see it coming and leave. The very first pool is ready at once: there are no holders yet.
+/// Accounts: admin, vault, mint, authority, staking token mint, pool state, vault's token account, token, associated token, system.
+fn add_pool(i: Input<10>) -> Result<(), u64> {
+    let [mut admin, mut vault, mint, mut authority, mut lst, state, mut tokens, mut token, _, mut system] = i.accounts;
+    Args::new(i.data).end()?;
+    let v = load_mut(&mut vault)?;
+    only(&admin, &v.admin)?;
+    ensure(same(mint.key(), &MINT) && same(authority.key(), &AUTHORITY), WRONG_ACCOUNTS)?;
+    read_rate(&state, lst.key(), None)?;
+    // One frozen token would block every withdrawal, so refuse tokens that anyone can freeze.
+    let coin = token::coin(&lst).map_err(|_| WRONG_ACCOUNTS)?;
+    ensure(coin.decimals == 9 && lst.data()[46..50] == [0; 4], BAD_POOL_STATE)?;
+    ensure(v.listed().iter().all(|p| !same(&p.mint, lst.key())), DUPLICATE_POOL)?;
+    let n = v.listed().len();
+    ensure(n < MAX_POOLS, TOO_MANY_POOLS)?;
+
+    token::create_associated(&mut admin, &mut tokens, &mut authority, &mut lst, &mut system, &mut token)?;
+    own_tokens(&tokens, WRONG_ACCOUNTS)?;
+    ensure(tokens.data()[..32] == lst.key()[..], WRONG_ACCOUNTS)?;
+
+    let now = clock().time;
+    let active_at = if n == 0 && supply_of(&mint)? == 0 { now } else { later(now)? };
+    v.pools[n] = Pool { mint: *lst.key(), state: *state.key(), tokens: *tokens.key(), balance: U64::new(0), active_at: I64::new(active_at), enabled: U64::new(1) };
+    v.pool_count.set(n as u64 + 1);
+    log::event(&[b"pool", lst.key(), &active_at.to_le_bytes()]);
+    Ok(())
+}
+
+// ---- keeper ----
+
+/// Picks which pool takes new deposits. Accounts: keeper, vault.
+fn set_target(i: Input<2>) -> Result<(), u64> {
+    let [keeper, mut vault] = i.accounts;
+    let mut args = Args::new(i.data);
+    let which = args.u8()?;
+    args.end()?;
+    let v = load_mut(&mut vault)?;
+    only(&keeper, &v.keeper)?;
+    v.ready(which, clock().time)?;
+    v.target = which;
+    Ok(())
+}
+
+/// Swaps part or all of one holding into another through Jupiter.
+/// Accounts: keeper, vault, authority, from tokens, to tokens, Jupiter, then `n` pool states, then Jupiter's own accounts.
+fn hop(mut i: InputRest<6>) -> Result<(), u64> {
+    let mut args = Args::new(i.data);
+    let (from, to, max_in, n) = (args.u8()?, args.u8()?, args.u64()?, args.u8()? as usize);
+    let route = args.rest();
+    let clock = clock();
+
+    let [keeper, vault, authority, from_tokens, to_tokens, jupiter] = &i.accounts;
+    let v = load(vault)?;
+    only(keeper, &v.keeper)?;
+    ensure(v.paused == 0, PAUSED)?;
+    ensure(from != to, NO_SUCH_POOL)?;
+    let (pin, pout) = (v.pool(from)?, v.ready(to, clock.time)?);
+    ensure(same(authority.key(), &AUTHORITY) && same(jupiter.key(), &JUPITER), WRONG_ACCOUNTS)?;
+    ensure(same(from_tokens.key(), &pin.tokens) && same(to_tokens.key(), &pout.tokens), WRONG_ACCOUNTS)?;
+    ensure(max_in > 0 && max_in <= pin.balance.get(), TOO_SMALL)?;
+    ensure(n < i.rest.len(), WRONG_ACCOUNTS)?;
+    let (nav, Some((rate_in, _)), Some((rate_out, _))) = v.value(&i.accounts, &i.rest, (0, n), clock.epoch, (Some(from), Some(to)))? else {
+        return Err(NO_SUCH_POOL);
+    };
+
+    // The swap may see only the two token accounts of this hop, never the vault's others.
+    for at in n..i.rest.len() {
+        let x = i.rest.get(&i.accounts, at)?;
+        let d = x.data();
+        if d.len() != 165 || !same(x.owner(), &TOKEN) || same(x.key(), from_tokens.key()) || same(x.key(), to_tokens.key()) {
+            continue;
+        }
+        ensure(d[32..64] != AUTHORITY || v.listed().iter().all(|p| p.mint[..] != d[..32]), UNSAFE_SWAP)?;
+    }
+    let (in_before, out_before) = (own_tokens(from_tokens, WRONG_ACCOUNTS)?, own_tokens(to_tokens, WRONG_ACCOUNTS)?);
+
+    // Only the vault's authority signs.
+    i.rest.forward(&mut i.accounts, n, &JUPITER, &AUTHORITY, route, AUTHORITY_SEEDS).map_err(|_| WRONG_ACCOUNTS)?;
+
+    // Trust nothing the swap says. Look at what actually moved.
+    let [_, vault, _, from_tokens, to_tokens, _] = &mut i.accounts;
+    let (in_after, out_after) = (own_tokens(from_tokens, UNSAFE_SWAP)?, own_tokens(to_tokens, UNSAFE_SWAP)?);
+    let spent = in_before.checked_sub(in_after).ok_or(UNSAFE_SWAP)?;
+    let got = out_after.checked_sub(out_before).ok_or(UNSAFE_SWAP)?;
+    ensure(spent > 0 && spent <= max_in, UNSAFE_SWAP)?;
+
+    let (value_in, value_out) = (rate_in.value(spent)?, rate_out.value(got)?);
+    let loss = value_in.saturating_sub(value_out);
+    let v = load_mut(vault)?;
+    ensure(!over(loss, value_in, v.max_hop_loss_bps.get()), HOP_TOO_EXPENSIVE)?;
+    let already = if v.loss_epoch.get() == clock.epoch { v.epoch_loss.get() } else { 0 };
+    v.loss_epoch.set(clock.epoch);
+    v.epoch_loss.set(spend(already, loss, nav, v.max_epoch_loss_bps.get())?);
+
+    let p = v.pool_mut(from)?;
+    let mint_in = p.mint;
+    p.balance.set(sub(p.balance.get(), spent)?);
+    v.credit(to, got)?;
+    v.hops.set(v.hops.get().saturating_add(1));
+    let mint_out = &v.pool(to)?.mint;
+    log::event(&[b"hop", &mint_in, mint_out, &spent.to_le_bytes(), &got.to_le_bytes(), &value_in.to_le_bytes(), &value_out.to_le_bytes()]);
+    Ok(())
+}
+
+// ---- anyone ----
+
+/// Deposits the target staking token.
+/// Accounts: user, vault, mint authority, mint, treasury, user's tokens, vault's tokens, user's hopSOL, token,
+/// then the states of held pools and the target.
+fn deposit(mut i: InputRest<5>) -> Result<(), u64> {
+    let mut args = Args::new(i.data);
+    let (amount, min_shares) = (args.u64()?, args.u64()?);
+    args.end()?;
+    let clock = clock();
+
+    let [user, vault, mint_authority, mint, treasury] = &i.accounts;
+    let v = load(vault)?;
+    ensure(user.is_signer(), UNAUTHORIZED)?;
+    ensure(v.paused == 0, PAUSED)?;
+    let which = v.target;
+    let target = v.ready(which, clock.time)?;
+    ensure(same(mint.key(), &MINT) && same(mint_authority.key(), &MINT_AUTHORITY) && same(treasury.key(), &v.treasury), WRONG_ACCOUNTS)?;
+    ensure(i.rest.len() >= 4 && same(i.rest.get(&i.accounts, 1)?.key(), &target.tokens), WRONG_ACCOUNTS)?;
+    let (nav, _, Some((rate, held))) = v.value(&i.accounts, &i.rest, (4, i.rest.len()), clock.epoch, (None, Some(which)))? else {
+        return Err(NO_SUCH_POOL);
+    };
+    // Deposits count at book value and withdrawals pay out a bit of everything. While the vault holds other tokens
+    // too, that would let anyone trade a token bought below book value for them. So everything but dust must be in the target.
+    ensure(sub(nav, held)? <= MIN_DEPOSIT_LAMPORTS, REBALANCING)?;
+
+    let supply = supply_of(mint)?;
+    let (fee, mark) = fee(nav, supply, u128::from_le_bytes(v.high_water), v.fee_bps.get())?;
+    let first = supply == 0 || nav == 0; // then there is no fee either
+    let value = rate.value(amount)?;
+    ensure(value >= if first { MIN_FIRST_DEPOSIT_LAMPORTS } else { MIN_DEPOSIT_LAMPORTS }, TOO_SMALL)?;
+    ensure(add(nav, value)? <= v.cap_lamports.get(), CAP_REACHED)?;
+    let shares = shares_for(value, add(supply, fee)?, nav, first)?;
+    // With this many shares, rounding down can cost the depositor at most 0.1%, whatever the share price.
+    ensure(shares >= MIN_SHARES && shares >= min_shares, SLIPPAGE)?;
+
+    let v = load_mut(&mut i.accounts[1])?;
+    v.high_water = if first { PRICE_SCALE as u128 } else { mark }.to_le_bytes();
+    v.credit(which, amount)?;
+    let coin = v.pool(which)?.mint;
+
+    token_call(&mut i, TRANSFER, [5, 6, 0], amount, &[])?;
+    let to_treasury = if first { BASE_SHARES } else { fee };
+    if to_treasury > 0 {
+        token_call(&mut i, MINT_TO, [3, 4, 2], to_treasury, &[MINT_AUTHORITY_SEEDS])?;
+    }
+    token_call(&mut i, MINT_TO, [3, 7, 2], shares, &[MINT_AUTHORITY_SEEDS])?;
+    log::event(&[b"deposit", i.accounts[0].key(), &coin, &amount.to_le_bytes(), &value.to_le_bytes(), &shares.to_le_bytes()]);
+    Ok(())
+}
+
+/// Burns hopSOL and pays out the same share of every holding. Never paused, needs no price.
+/// Accounts: user, vault, authority, mint, user's hopSOL, token,
+/// then for each held pool in list order the vault's token account and yours.
+fn withdraw(mut i: InputRest<4>) -> Result<(), u64> {
+    let mut args = Args::new(i.data);
+    let shares = args.u64()?;
+    args.end()?;
+    let [user, vault, authority, mint] = &i.accounts;
+    let v = load(vault)?;
+    ensure(user.is_signer(), UNAUTHORIZED)?;
+    ensure(same(mint.key(), &MINT) && same(authority.key(), &AUTHORITY), WRONG_ACCOUNTS)?;
+    ensure(shares > 0, TOO_SMALL)?;
+    let supply = supply_of(mint)?;
+
+    // What leaves each pool that holds something. There are never more than MAX_HELD of those.
+    let (mut leaves, mut n) = ([(0u8, 0u64); MAX_HELD], 0);
+    for (at, p) in v.listed().iter().enumerate() {
+        if p.balance.get() == 0 {
+            continue;
+        }
+        let (from, to) = (i.rest.get(&i.accounts, 2 + 2 * n), i.rest.get(&i.accounts, 3 + 2 * n));
+        let (from, to) = (from.map_err(|_| WRONG_ACCOUNTS)?, to.map_err(|_| WRONG_ACCOUNTS)?);
+        ensure(n < MAX_HELD && same(from.key(), &p.tokens) && !same(from.key(), to.key()), WRONG_ACCOUNTS)?;
+        leaves[n] = (at as u8, share(p.balance.get(), shares, supply)?);
+        n += 1;
+    }
+    ensure(i.rest.len() == 2 + 2 * n, WRONG_ACCOUNTS)?;
+    ensure(leaves.iter().any(|l| l.1 > 0), TOO_SMALL)?;
+
+    let v = load_mut(&mut i.accounts[1])?;
+    for l in &leaves[..n] {
+        let p = v.pool_mut(l.0)?;
+        p.balance.set(sub(p.balance.get(), l.1)?);
+    }
+
+    // The token program refuses this if the user has fewer shares, and `supply` is the sum of all of them.
+    token_call(&mut i, BURN, [4, 3, 0], shares, &[])?;
+    for (at, l) in leaves[..n].iter().enumerate() {
+        if l.1 == 0 {
+            continue;
+        }
+        token_call(&mut i, TRANSFER, [6 + 2 * at, 7 + 2 * at, 2], l.1, &[AUTHORITY_SEEDS])?;
+    }
+    log::event(&[b"withdraw", i.accounts[0].key(), &shares.to_le_bytes()]);
+    Ok(())
+}
+
+/// Books the fee on gains so far. Anyone can call it.
+/// Accounts: vault, mint authority, mint, treasury, token, then the states of held pools.
+fn accrue(mut i: InputRest<5>) -> Result<(), u64> {
+    Args::new(i.data).end()?;
+    let [vault, mint_authority, mint, treasury, _] = &i.accounts;
+    let v = load(vault)?;
+    ensure(same(mint.key(), &MINT) && same(mint_authority.key(), &MINT_AUTHORITY) && same(treasury.key(), &v.treasury), WRONG_ACCOUNTS)?;
+    let (nav, _, _) = v.value(&i.accounts, &i.rest, (0, i.rest.len()), clock().epoch, (None, None))?;
+    let (fee, mark) = fee(nav, supply_of(mint)?, u128::from_le_bytes(v.high_water), v.fee_bps.get())?;
+
+    load_mut(&mut i.accounts[0])?.high_water = mark.to_le_bytes();
+    if fee > 0 {
+        token_call(&mut i, MINT_TO, [2, 3, 1], fee, &[MINT_AUTHORITY_SEEDS])?;
+    }
+    Ok(())
+}
