@@ -4,9 +4,16 @@ const LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111"), key
 const c = new Connection(process.env.RPC_URL!, "confirmed"), me = await key(process.env.ADMIN_KEY!), program = await key(process.env.PROGRAM_KEY!), so = Buffer.from(await Bun.file(process.env.SO!).bytes());
 const upgrade = !!(await c.getAccountInfo(program.publicKey));
 const k = (pubkey: PublicKey, isWritable = false, isSigner = false) => ({ pubkey, isWritable, isSigner });
+const EXTEND = 6, extendKeys = (place: PublicKey) => [k(place, true), k(program.publicKey, true), k(SystemProgram.programId), k(me.publicKey, true, true)];
 const rent = (n: number) => c.getMinimumBalanceForRentExemption(n), max = so.length, cost = (await rent(45 + max)) + (await rent(36));
 console.log("program", program.publicKey.toBase58(), so.length, "bytes,", upgrade ? "upgrade, only network fees (the rest is returned)" : `costs about ${cost / 1e9} SOL`);
 if (!process.argv.includes("--live")) process.exit(0);
+// Solana keeps exactly the space the first deploy asked for. A bigger file needs more room first, with some to spare for next time.
+const place = PublicKey.findProgramAddressSync([program.publicKey.toBytes()], LOADER)[0], room = upgrade ? (await c.getAccountInfo(place))!.data.length - 45 : max;
+if (room < max) {
+  const x = Buffer.alloc(8); x.writeUInt32LE(EXTEND, 0); x.writeUInt32LE(Math.max(10_240, max - room), 4);
+  console.log("more room", await sendAndConfirmTransaction(c, new Transaction().add(new Ix({ programId: LOADER, data: x, keys: extendKeys(place) })), [me])); await Bun.sleep(3000);
+}
 const file = `.keys/buffer-${Bun.hash(so).toString(16)}.json`; if (!(await Bun.file(file).exists())) await Bun.write(file, JSON.stringify([...Keypair.generate().secretKey]));
 const buffer = await key(file), fast = ComputeBudgetProgram.setComputeUnitPrice({ microLamports: 10_000 }); // kept, so a failed run can carry on or be refunded
 if (!(await c.getAccountInfo(buffer.publicKey))) await sendAndConfirmTransaction(c, new Transaction().add(SystemProgram.createAccount({ fromPubkey: me.publicKey, newAccountPubkey: buffer.publicKey, space: 37 + so.length, lamports: await rent(45 + max), programId: LOADER }), new Ix({ programId: LOADER, keys: [k(buffer.publicKey, true), k(me.publicKey)], data: Buffer.from([0, 0, 0, 0]) })), [me, buffer]);

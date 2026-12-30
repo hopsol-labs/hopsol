@@ -28,7 +28,8 @@ header .name { font-size: 28px; text-decoration: none; margin-right: auto; }
 nav { display: flex; gap: 26px; font-size: 16px; }
 nav a { text-decoration: none; padding: 12px 0; }
 nav a:hover { color: var(--white); text-decoration: underline; }
-.who { border: 1px solid var(--line); border-radius: 99px; min-height: 46px; padding: 0 18px; font-variant-numeric: tabular-nums; }
+.mine { display: flex; align-items: center; gap: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; } .mine img { border-radius: 50%; } .mine b { font-weight: 500; } .mine span { color: var(--dim, #dcc6c2); }
+.who { white-space: nowrap; border: 1px solid var(--line); border-radius: 99px; min-height: 46px; padding: 0 18px; font-variant-numeric: tabular-nums; }
 main { position: relative; z-index: 1; margin: auto auto auto clamp(20px, 4vw, 60px); width: min(450px, 100% - 40px); padding-block: 12px 48px; }
 .lead { margin: 16px 0 26px; max-width: 46ch; text-wrap: pretty; }
 
@@ -100,6 +101,9 @@ footer .name { font-size: 24px; }
   .cols { grid-template-columns: 1fr; gap: 28px; }
   header { padding: 16px 20px; gap: 16px; min-height: 0; }
   nav { display: none; }
+  .mine > span, .who .end { display: none; }
+  .who { padding: 0 13px; }
+  header:has(.mine) { gap: 12px; }
   main { margin: min(43svh, 380px) auto 0; width: calc(100% - 40px); }
   .hero { position: relative; }
   .hero::before { content: ""; position: absolute; z-index: -1; inset: min(38svh, 330px) 0 0; background: linear-gradient(transparent, rgb(7 3 4 / .86) 150px, var(--night) 420px); }
@@ -119,3 +123,4 @@ footer .name { font-size: 24px; }
 
 /* The test network says so, always */
 .money .test { margin: 0 0 18px; padding: 12px 14px; border: 1px solid rgb(255 138 120 / .45); border-radius: 12px; background: rgb(255 60 44 / .1); font-size: 15px; line-height: 1.5; }
+@media (max-width: 380px) { header:has(.mine) { gap: 4px; } .mine { gap: 5px; } .who { padding: 0 10px; } }

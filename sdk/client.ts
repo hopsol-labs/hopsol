@@ -9,6 +9,7 @@ import {
 export const PROGRAM_ID = new PublicKey("DcPSicnVHinGjScWvT3dARJcnw5q1pyUtdMSnf2hTGK8");
 export const JUPITER = new PublicKey("JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
 export const MARINADE = new PublicKey("MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD");
+export const METADATA = new PublicKey("metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s");
 const LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 
 const enc = new TextEncoder();
@@ -17,6 +18,7 @@ export const VAULT = pda("vault");
 export const AUTHORITY = pda("authority");
 export const MINT_AUTHORITY = pda("mint_authority");
 export const MINT = pda("mint");
+export const NAME_RECORD = PublicKey.findProgramAddressSync([enc.encode("metadata"), METADATA.toBytes(), MINT.toBytes()], METADATA)[0];
 export const PROGRAM_DATA = PublicKey.findProgramAddressSync([PROGRAM_ID.toBytes()], LOADER)[0];
 export const ata = (mint: PublicKey, owner: PublicKey) => getAssociatedTokenAddressSync(mint, owner, true);
 
@@ -111,6 +113,13 @@ export const ixs = {
       key(admin, true, true), key(VAULT, true), key(MINT), key(AUTHORITY), key(lstMint), key(state),
       key(ata(lstMint, AUTHORITY), true), key(TOKEN_PROGRAM_ID), key(ASSOCIATED_TOKEN_PROGRAM_ID), key(SystemProgram.programId),
     ]),
+  /** Creates the token's name record in Metaplex. Once only; later edits go to Metaplex directly, signed by the admin. */
+  nameToken: (admin: PublicKey, name: string, symbol: string, uri: string) => {
+    const s = (x: string) => { const b = Buffer.from(x), n = Buffer.alloc(4); n.writeUInt32LE(b.length); return Buffer.concat([n, b]); };
+    // no royalty, creators, collection or uses; may be edited later; no collection size
+    const data = Buffer.concat([Buffer.from([33]), s(name), s(symbol), s(uri), Buffer.from([0, 0, 0, 0, 0, 1, 0])]);
+    return ix(13, [data], [key(admin, true, true), key(VAULT), key(MINT), key(MINT_AUTHORITY), key(NAME_RECORD, true), key(SystemProgram.programId), key(METADATA)]);
+  },
   setTarget: (keeper: PublicKey, index: number) => ix(8, [[8, index]], [key(keeper, false, true), key(VAULT, true)]),
   hop: (keeper: PublicKey, v: Vault, from: number, to: number, maxIn: bigint, route: AccountMeta[], data: Uint8Array) => {
     const nav = navAccounts(v, to);

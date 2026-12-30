@@ -2,13 +2,13 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { FailedTransactionMetadata, LiteSVM } from "./vm";
 import { Keypair, PublicKey, Transaction, TransactionInstruction } from "@solana/web3.js";
 import { AccountLayout, MintLayout, TOKEN_PROGRAM_ID, createAssociatedTokenAccountInstruction, createBurnInstruction, createTransferInstruction } from "@solana/spl-token";
-import { AUTHORITY, JUPITER, MARINADE, MINT, PROGRAM_DATA, PROGRAM_ID, VAULT, ata, decodeVault, errorIn, ixs, type Config } from "../sdk/client";
+import { AUTHORITY, JUPITER, METADATA, MARINADE, MINT, PROGRAM_DATA, PROGRAM_ID, VAULT, ata, decodeVault, errorIn, ixs, type Config } from "../sdk/client";
 
 const SPL = new PublicKey("SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy");
 const LOADER = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
 const SOL = 1_000_000_000n, DAY = 86_400n, EPOCH = 900n, BASE = 1_000_000n; // BASE: shares the first deposit leaves with the treasury
 const CONFIG: Config = { feeBps: 500, maxHopLossBps: 30, maxEpochLossBps: 40, capLamports: 10_000n * SOL };
-const elf = await Bun.file(process.env.SO ?? "target/live/hopsol.so").bytes();
+const elf = await Bun.file(process.env.SO ?? "target/launch/named.so").bytes();
 
 let svm: LiteSVM, admin: Keypair, keeper: Keypair, alice: Keypair, bob: Keypair, treasury: Keypair;
 const pot = { publicKey: PublicKey.findProgramAddressSync([Buffer.from("pot")], JUPITER)[0] };
@@ -397,6 +397,16 @@ describe("attacks", () => {
     expect(vault().admin.equals(admin.publicKey) && vault().keeper.equals(keeper.publicKey) && !vault().paused && vault().target === 0 && vault().pools.length === 3).toBe(true); expect(bal(MINT, alice.publicKey)).toBe(his); void before; void mine;
     ok(alice, ixs.withdraw(alice.publicKey, vault(), his));
   }, 60_000);
+});
+// Only the Rattle program has this one. Creating the record for real is rehearsed on a copy of mainnet, where Metaplex is.
+test.skipIf(!Buffer.from(elf).includes(METADATA.toBytes()) || !!process.env.TWIN)("naming the token: admin only, one kind of call, exact accounts", () => {
+  const good = () => ixs.nameToken(admin.publicKey, "hopSOL", "hopSOL", "https://hopsol.app/token.json");
+  fails("Unauthorized", bob, ixs.nameToken(bob.publicKey, "x", "x", "x")); fails("Unauthorized", keeper, ixs.nameToken(keeper.publicKey, "x", "x", "x"));
+  const unsigned = good(); unsigned.keys[0]!.isSigner = false; fails("Unauthorized", bob, unsigned);
+  for (const op of [0, 1, 7, 15, 34, 255]) { const i = good(); i.data[1] = op; fails("BadInstruction", admin, i); }
+  const none = good(); none.data = none.data.subarray(0, 1); fails("BadInstruction", admin, none);
+  for (const at of [2, 3, 5, 6]) { const i = good(); i.keys[at]!.pubkey = at === 6 ? TOKEN_PROGRAM_ID : bob.publicKey; fails("WrongAccounts", admin, i); }
+  const more = good(); more.keys.push(more.keys[2]!); fails("WrongAccounts", admin, more); const less = good(); less.keys.pop(); fails("WrongAccounts", admin, less);
 });
 test("the cost of each step is printed", () => {
   const cu = (l: string, p: Keypair, i: TransactionInstruction) => console.log(`  ${l}: ${ok(p, i).computeUnitsConsumed()} compute units`);

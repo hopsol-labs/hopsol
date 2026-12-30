@@ -24,6 +24,8 @@ use pools::read_rate;
 use rules::*;
 use vault::{load, load_mut, Config, Pool, Vault, MAX_HELD, MAX_POOLS};
 
+/// Metaplex Token Metadata, where wallets look up a token's name and picture.
+const METADATA: Address = address("metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s");
 const ID: Address = address("DcPSicnVHinGjScWvT3dARJcnw5q1pyUtdMSnf2hTGK8");
 const JUPITER: Address = address("JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
 const LOADER: Address = address("BPFLoaderUpgradeab1e11111111111111111111111");
@@ -57,6 +59,7 @@ instructions! {
     10 => deposit,
     11 => withdraw,
     12 => accrue,
+    13 => name_token,
 }
 
 // ---- checks ----
@@ -258,6 +261,22 @@ fn add_pool(i: Input<10>) -> Result<(), u64> {
     v.pool_count.set(n as u64 + 1);
     log::event(&[b"pool", lst.key(), &active_at.to_le_bytes()]);
     Ok(())
+}
+
+/// Gives hopSOL its name and picture in wallets. It can only create that one record, once, and moves no funds.
+/// `CREATE_METADATA` is the one thing Metaplex may be asked for with the mint authority's signature.
+/// Accounts: admin, vault, mint, mint authority, the record, system, Metaplex.
+fn name_token(mut i: InputRest<2>) -> Result<(), u64> {
+    const CREATE_METADATA: u8 = 33;
+    let [admin, vault] = &i.accounts;
+    only(admin, &load(vault)?.admin)?;
+    ensure(i.data.first() == Some(&CREATE_METADATA), BAD_INSTRUCTION)?;
+    ensure(i.rest.len() == 5, WRONG_ACCOUNTS)?;
+    let key = |n| -> Result<Address, u64> { Ok(*i.rest.get(&i.accounts, n)?.key()) };
+    ensure(same(&key(0)?, &MINT) && same(&key(1)?, &MINT_AUTHORITY) && same(&key(3)?, &SYSTEM) && same(&key(4)?, &METADATA), WRONG_ACCOUNTS)?;
+    // The record, mint, mint authority, who pays, who may edit it later, system.
+    let pass = [(4, true, false), (2, false, false), (3, false, true), (0, true, true), (0, false, true), (5, false, false)];
+    i.rest.invoke(&mut i.accounts, &METADATA, pass, i.data, &[MINT_AUTHORITY_SEEDS])
 }
 
 // ---- keeper ----

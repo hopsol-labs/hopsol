@@ -1,6 +1,7 @@
 import { useWallet } from "@solana/wallet-adapter-react";
 import { FOUND, POOLS } from "../../sdk/pools";
 import { valueOf } from "../../sdk/client";
+import { solFor } from "../../sdk/flows";
 import { Launch } from "./Launch";
 import { Money } from "./Money";
 import { TEST } from "./net";
@@ -23,7 +24,8 @@ export function App() {
           <a className="name" href="/">hopSOL</a>
           <nav aria-label="Page"><a href="#pools">Pools</a><a href="#how">How it works</a><a href="#risks">Risks</a></nav>
           <button id="sound" type="button" aria-pressed="false" aria-label="Sound"><span className="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span className="word">Sound</span></button>
-          {w.publicKey && <button className="who" onClick={() => w.disconnect()} title="Disconnect">{w.publicKey.toBase58().slice(0, 4)}…{w.publicKey.toBase58().slice(-4)}</button>}
+          {w.publicKey && v.shares !== null && <span className="mine" title={snap ? `Worth ${fmt(solFor(snap, v.shares))} SOL` : undefined}><img src="/token.png" alt="" width="26" height="26" /><b>{fmt(v.shares, v.shares < 100_000_000_000n ? 4 : v.shares < 1_000_000_000_000n ? 1 : 0)}</b> <span>hopSOL</span></span>}
+          {w.publicKey && <button className="who" onClick={() => w.disconnect()} title="Disconnect">{w.publicKey.toBase58().slice(0, 4)}…<span className="end">{w.publicKey.toBase58().slice(-4)}</span></button>}
         </header>
         <main id="top">
           <h1>Your SOL, hopping to better yield</h1>
