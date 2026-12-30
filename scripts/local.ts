@@ -12,7 +12,7 @@ const send = (k: Keypair, ...i: any[]) => sendAndConfirmTransaction(c, new Trans
 const sol = (x: bigint) => (Number(x) / 1e9).toFixed(6);
 
 for (const k of [admin, keeper, user]) await rpc("surfnet_setAccount", [k.publicKey.toBase58(), { lamports: 100e9, owner: "11111111111111111111111111111111", data: "", executable: false }]);
-const elf = await Bun.file("target/live/hopsol.so").bytes(), pd = Buffer.alloc(45 + elf.length);
+const elf = await Bun.file(process.env.SO ?? "target/live/hopsol.so").bytes(), pd = Buffer.alloc(45 + elf.length);
 pd.writeUInt32LE(3, 0); pd[12] = 1; admin.publicKey.toBuffer().copy(pd, 13); pd.set(elf, 45);
 const pr = Buffer.alloc(36); pr.writeUInt32LE(2, 0); PROGRAM_DATA.toBuffer().copy(pr, 4);
 await rpc("surfnet_setAccount", [PROGRAM_DATA.toBase58(), { lamports: 10e9, owner: LOADER, data: hex(pd), executable: false }]);
