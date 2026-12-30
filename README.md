@@ -5,7 +5,7 @@
 
 Solana has many staking pools, and the best paying one keeps changing. hopSOL is one token that sits in a strong pool and hops to a better one only when the extra yield clearly beats the cost of moving.
 
-> **Status:** running on devnet, not on mainnet yet. It has not had an outside audit, so please don't use it with real money.
+> **Status:** live on Solana mainnet since 31 December 2026, at [`DcPSicnVHinGjScWvT3dARJcnw5q1pyUtdMSnf2hTGK8`](https://solscan.io/account/DcPSicnVHinGjScWvT3dARJcnw5q1pyUtdMSnf2hTGK8). It has not had an outside audit, so only use what you can afford to lose.
 
 ## How it works
 
@@ -42,7 +42,7 @@ Both versions of the program get the same 9,227 test transactions and must agree
 
 | Folder | What it is |
 |---|---|
-| [`programs/hopsol-rat`](programs/hopsol-rat) | The Solana program, in Rattle with [rat-sdk](https://github.com/fwmu/rat-sdk). This is the one on devnet |
+| [`programs/hopsol-rat`](programs/hopsol-rat) | The Solana program, in Rattle with [rat-sdk](https://github.com/fwmu/rat-sdk). This is the one on mainnet |
 | [`programs/hopsol`](programs/hopsol) | The same program in Rust and [Pinocchio](https://github.com/anza-xyz/pinocchio), kept to check the first against |
 | [`sdk`](sdk) | Reads the vault and builds transactions (TypeScript) |
 | [`keeper`](keeper) | The hopping rule, its backtest and the bot |

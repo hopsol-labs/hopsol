@@ -97,7 +97,8 @@ for (const [from, p] of vault.pools.entries()) {
   // A switched off pool has to be left, and a started move finished, whatever the yields say. The loss limits still hold.
   const must = finishing || !p.enabled;
   // Ask for the real price of the whole move. Too expensive, or no route? Try half, down to an eighth, or as small as it takes when we must.
-  for (let amount = p.balance, tries = 0, accounts = 26; tries < (must ? 12 : 4) && amount > 0n; amount /= 2n, tries++) {
+  for (let amount = p.balance, tries = 0, accounts = 46, shrink = false; tries < (must ? 12 : 4) && amount > 0n; shrink ? (amount /= 2n, tries++) : 0) {
+    shrink = true;
     const vin = valueOf(rates[from]!, amount), line = `${symbol(from)} -> ${symbol(to)}: ${Number(vin) / 1e9} SOL`;
     if (vin === 0n) break;
     let list: TransactionInstruction[], alts: AddressLookupTableAccount[];
@@ -114,7 +115,7 @@ for (const [from, p] of vault.pools.entries()) {
       // Both in one transaction, so deposits can never be left pointing at the pool we just left.
       list = [...(target === to ? [] : [ixs.setTarget(keeper.publicKey, to)]), ixs.hop(keeper.publicKey, vault, from, to, amount, swap.keys, swap.data)];
     } catch (e: any) { console.log(`${line}: no route (${String(e.message ?? e).slice(0, 120)})`); continue; }
-    try { await send(list, alts); moved = true; break; } catch (e) { if (!(e instanceof NotSent)) throw e; console.log(`  ${e.message.slice(0, 400)}`); accounts = Math.max(14, accounts - 4); } // once sent, never guess: stop and look again next time
+    try { await send(list, alts); moved = true; break; } catch (e) { if (!(e instanceof NotSent)) throw e; console.log(`  ${e.message.slice(0, 400)}`); if (/too large|encoding overruns/.test(e.message) && accounts > 14) { accounts -= 4; shrink = false; } } // once sent, never guess: stop and look again next time
   }
 }
 if (!moved && place === "empty" && target !== to) { console.log(`New deposits go to ${symbol(to)}`); await send([ixs.setTarget(keeper.publicKey, to)]); }

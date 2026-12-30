@@ -1,6 +1,6 @@
 # Security
 
-hopSOL runs on devnet only and has not had an outside audit. Please don't use this code with real money yet.
+hopSOL is live on mainnet and has not had an outside audit. Only use what you can afford to lose.
 
 **Found a problem?** Please don't open a public issue. Send a direct message to [@hopSOL_](https://x.com/hopSOL_) on X and we will reply there.
 
